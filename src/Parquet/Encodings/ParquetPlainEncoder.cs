@@ -1374,8 +1374,6 @@ static class ParquetPlainEncoder {
     }
 
     public static int Decode(Span<byte> source, Span<string> data, SchemaElement tse) {
-        //int remLength = (int)(source.Length - source.Position);
-
         if(source.Length == 0)
             return 0;
 
@@ -1400,8 +1398,6 @@ static class ParquetPlainEncoder {
     }
 
     public static int Decode(Span<byte> source, Span<ReadOnlyMemory<char>> data, SchemaElement tse) {
-        //int remLength = (int)(source.Length - source.Position);
-
         if(source.Length == 0)
             return 0;
 

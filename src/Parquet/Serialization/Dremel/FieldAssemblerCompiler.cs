@@ -64,7 +64,6 @@ class FieldAssemblerCompiler<TClass> {
         _df = df;
 
         // expecting non-nullable elements, because definition levels are handled by this algorithm
-        //_dataVar = Expression.Variable(_df.ClrType.MakeArrayType(), "data");
         _dataVar = Expression.Variable(typeof(Span<>).MakeGenericType(_df.ClrType), "data");
         _dataElementVar = Expression.Variable(_df.ClrType, "dataElement");
 
@@ -130,9 +129,7 @@ class FieldAssemblerCompiler<TClass> {
                 _df.MaxDefinitionLevel > 0
                     ? Expression.IfThen(
                         Expression.Equal(_dlVar, Expression.Constant(_df.MaxDefinitionLevel)),
-                        //Expression.Assign(_dataElementVar, Expression.ArrayAccess(_dataVar, Expression.PostIncrementAssign(_dataIdxVar))))
                         Expression.Assign(_dataElementVar, _dataVar.GetSpanElement(_df.ClrType, Expression.PostIncrementAssign(_dataIdxVar))))
-                    //: Expression.Assign(_dataElementVar, Expression.ArrayAccess(_dataVar, Expression.PostIncrementAssign(_dataIdxVar))),
                     : Expression.Assign(_dataElementVar, _dataVar.GetSpanElement(_df.ClrType, Expression.PostIncrementAssign(_dataIdxVar))),
 
                 // get repetition level value: rlVar = dcParam.RepetitionLevels[rlIndexVar];
@@ -241,19 +238,6 @@ class FieldAssemblerCompiler<TClass> {
                 yield return Expression.Assign(element, Expression.New(elementType));
             }
             yield break;
-
-            //if(!collectionType.TryExtractDictionaryType(out Type? keyType, out Type? valueType) || keyType == null || valueType == null) {
-            //    throw new NotSupportedException($"Cannot extract key/value types from dictionary type {collectionType}");
-            //}
-
-            //Type kvType = typeof(ParquetMapElement<,>).MakeGenericType(keyType, valueType);
-            //Type dictType = typeof(IDictionary<,>).MakeGenericType(keyType, valueType);
-            //ConstructorInfo? ctor = kvType.GetConstructor([dictType]);
-            //if(ctor == null) {
-            //    throw new NotSupportedException($"Cannot find constructor for type {kvType} that takes parameter of type {dictType}");
-            //}
-
-            //yield return Expression.Assign(element, Expression.New(ctor, collection));
         }
 
         throw new NotSupportedException();
@@ -311,15 +295,6 @@ class FieldAssemblerCompiler<TClass> {
             return typeof(ParquetMap<,>).MakeGenericType(keyType!, valueType!);
         }
 
-        //// handle IList<IDictionary<K, V>>
-        //if(t.TryExtractIListType(out Type? elementType1)) {
-        //    if(elementType1!.TryExtractDictionaryType(out Type? kType, out Type? vType)) {
-        //        Type dictType = typeof(ParquetMap<,>).MakeGenericType(kType!, vType!);
-        //        elementType = dictType;
-        //        return typeof(List<>).MakeGenericType(dictType);
-        //    }
-        //}
-
         if(t.TryExtractIEnumerableType(out Type? et)) {
             elementType = et!;
         } else {
@@ -327,15 +302,6 @@ class FieldAssemblerCompiler<TClass> {
         }
         return t;
     }
-
-    //private static void ReplaceIDictionaryTypes(Type t, out Type dictionaryType, out Type elementType) {
-    //    if(!t.TryExtractDictionaryType(out Type? keyType, out Type? valueType)) {
-    //        throw new NotSupportedException($"{t} is not a dictionary");
-    //    }
-
-    //    dictionaryType = typeof(ParquetDictionary<,>).MakeGenericType(keyType!, valueType!);
-    //    elementType = typeof(ParquetDictionary<,>.ParquetDictionaryElement).MakeGenericType(keyType!, valueType!);
-    //}
 
     /// <summary>
     /// Levels at which <paramref name="f"/> has a value. For a list of atomics that is the list level: an element
@@ -483,7 +449,6 @@ class FieldAssemblerCompiler<TClass> {
 
             if(isGenericDictionary) {
                 // Tell the pipeline we *expect* ParquetDictionary<,>
-                //ReplaceIDictionaryTypes(type, out Type expectedDictType, out _);
                 Type expectedDictType = SanitizeType(type, out _);
 
                 // Treat "null OR wrong runtime type" as uninitialized
@@ -697,10 +662,6 @@ class FieldAssemblerCompiler<TClass> {
                     ? TransitionRSM()
                     : Expression.Empty(),
 
-                // only proceed when value if defined (if definition levels are used)
-                //_df.MaxDefinitionLevel > 0
-                //    ? Expression.IfThen(Expression.Equal(_dlVar, Expression.Constant(_df.MaxDefinitionLevel)), body)
-                //    : body,
                 body,
 
 

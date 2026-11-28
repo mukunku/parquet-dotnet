@@ -36,8 +36,6 @@ static class ExpressionExtensions {
 
                 // if true
                 Expression.Block(
-                    //new[] { classElementVar },
-
                     // get class element into loopVar
                     Expression.Assign(elementHolder, Expression.Property(enumeratorVar, nameof(IEnumerator.Current))),
 
