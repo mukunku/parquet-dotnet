@@ -1,3 +1,8 @@
+# 6.2.1
+
+## Bugs fixed
+- Columns inside lists and maps could not be read from data page V2 files, which pyarrow writes with `data_page_version="2.0"`. Reading failed with "The method or operation is not implemented", because the V2 page reader stopped right after reading the repetition levels.
+
 # 6.2.0
 
 ## New

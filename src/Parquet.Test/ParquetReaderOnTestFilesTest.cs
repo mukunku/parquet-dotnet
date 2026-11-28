@@ -569,6 +569,47 @@ public class ParquetReaderOnTestFilesTest : TestBase {
         Assert.Empty(Assert.IsAssignableFrom<IList>(((IDictionary<string, object?>)rows[3]["person"]!)["phones"]));
     }
 
+    /// <summary>
+    /// Lists, maps and nested lists in data page V2, which used to fail with NotImplementedException as soon as a column
+    /// had repetition levels. Written by pyarrow 23.0.1 with 1000 rows and 512 byte pages, so each column has many pages,
+    /// once as data page V1 (snappy) and twice as V2 (gzip and uncompressed). Row i has:
+    ///   tags (list&lt;string&gt;, dictionary encoded): ['a', None, 's{i}'], [], None, ['s{i}'] by i % 4
+    ///   nums (list of required int32): [i, i + 1][:i % 3]
+    ///   m (map&lt;string, int64&gt;): None if i % 5 == 0, else {'k': i} for odd i, {'k': i, 'z': None} for even i
+    ///   nested (list&lt;list&lt;int64&gt;&gt;): [[i], [], [i, -i]] for even i, else [] if i % 3 else None
+    /// </summary>
+    [Theory]
+    [InlineData("special/lists_v2_pyarrow.parquet")]
+    [InlineData("special/lists_v2_uncompressed_pyarrow.parquet")]
+    public async Task DataPageV2_RepeatedColumns_match_V1(string fileName) {
+        await using Stream v1 = OpenTestFile("special/lists_v1_pyarrow.parquet");
+        await using Stream v2 = OpenTestFile(fileName);
+
+        IList<Dictionary<string, object>> expected = (await ParquetSerializer.DeserializeUntypedAsync(v1)).Data;
+        IList<Dictionary<string, object>> actual = (await ParquetSerializer.DeserializeUntypedAsync(v2)).Data;
+
+        Assert.Equal(1000, actual.Count);
+        Assert.Equal(expected, actual);
+
+        Assert.Equal(new[] { "a", null, "s0" }, Assert.IsType<List<string>>(actual[0]["tags"]));
+        Assert.Empty(Assert.IsType<List<string>>(actual[1]["tags"]));
+        Assert.False(actual[2].ContainsKey("tags"));
+        Assert.Equal(["s999"], Assert.IsType<List<string>>(actual[999]["tags"]));
+        Assert.Equal(new[] { 998, 999 }, Assert.IsAssignableFrom<IEnumerable<int>>(actual[998]["nums"]));
+        var nested = Assert.IsAssignableFrom<IList>(actual[998]["nested"]);
+        Assert.Equal(new long?[] { 998, -998 }, Assert.IsType<List<long?>>(nested[2]));
+        Assert.False(actual[3].ContainsKey("nested"));
+
+        // repetition and definition levels as stored: a, null, s0 | empty | null list | s3
+        v2.Position = 0;
+        await using ParquetReader r = await ParquetReader.CreateAsync(v2);
+        using ParquetRowGroupReader rgr = r.OpenRowGroupReader(0);
+        using RawColumnData<ReadOnlyMemory<char>> tags = await rgr.ReadRawColumnDataAsync<ReadOnlyMemory<char>>(
+            r.Schema.FindDataField(new FieldPath("tags", "list", "element")));
+        Assert.Equal(new[] { 0, 1, 1, 0, 0, 0 }, tags.RepetitionLevels[..6].ToArray());
+        Assert.Equal(new[] { 3, 2, 3, 1, 0, 3 }, tags.DefinitionLevels[..6].ToArray());
+    }
+
     [Fact]
     public async Task BigDecimalDefaultOptions() {
         using Stream s = OpenTestFile("bigdecimal.parquet");

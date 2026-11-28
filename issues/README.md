@@ -40,7 +40,7 @@ Issues from the deleted GitHub repository aloneguid/parquet-dotnet, recovered fr
 | [571](571.md) | Reintegrate "Support for Roslyn nullable annotations" | 2024-11-13 | Recovered | |
 | [574](574.md) | [BUG]:  | 2024-11-25 | Recovered | |
 | [576](576.md) | [BUG]: Only x out of y bytes are available | 2024-12-02 | Recovered | 5.1.0 |
-| [579](579.md) | [BUG]: only 6585 out of 26392 bytes are available | 2024-12-16 | Recovered | |
+| [579](579.md) | [BUG]: only 6585 out of 26392 bytes are available | 2024-12-16 | Recovered | Most likely fixed in 5.1.0 + 6.2.0 |
 | [582](582.md) | [BUG]: Handle nested struct serialization | 2024-12-21 | Recovered | 5.4.0 |
 | [583](583.md) | [BUG]: Can't Read Parquet Files Created with parquet-mr 1.14.0+ | 2024-12-24 | Recovered | 5.1.0 |
 | [584](584.md) | [BUG]:  | 2025-01-03 | Recovered | |

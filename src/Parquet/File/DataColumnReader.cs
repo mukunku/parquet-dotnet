@@ -180,8 +180,6 @@ class DataColumnReader {
                 _dataField.MaxRepetitionLevel, rc.RepetitionLevelsToReadInto,
                 ph.DataPageHeaderV2.NumValues, rlLength, out _);
             rc.MarkRepetitionLevels(levelsRead);
-
-            throw new NotImplementedException();
         }
 
         if(_dataField.MaxDefinitionLevel > 0) {
