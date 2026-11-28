@@ -1061,6 +1061,35 @@ public class ParquetSerializerTest : TestBase {
         Assert.Equal([2], rows[1].nums);
     }
 
+    class RequiredStructRoundTripPoco {
+        public int Id { get; set; }
+
+        [ParquetRequired]
+        public RequiredColumnsEntry Entry { get; set; } = new();
+    }
+
+    /// <summary>
+    /// A [ParquetRequired] class property is written as a required struct and reads back.
+    /// </summary>
+    [Fact]
+    public async Task Required_struct_round_trip() {
+        var data = new List<RequiredStructRoundTripPoco> {
+            new() { Id = 1, Entry = new RequiredColumnsEntry { name = "a", note = null } },
+            new() { Id = 2, Entry = new RequiredColumnsEntry { name = "b", note = "x" } },
+        };
+        using var ms = new MemoryStream();
+        await ParquetSerializer.SerializeAsync(data, ms);
+
+        ms.Position = 0;
+        await using(ParquetReader reader = await ParquetReader.CreateAsync(ms, leaveStreamOpen: true)) {
+            Assert.False(reader.Schema[1].IsNullable);
+        }
+
+        ms.Position = 0;
+        IList<RequiredStructRoundTripPoco> read = (await ParquetSerializer.DeserializeAsync<RequiredStructRoundTripPoco>(ms)).Data;
+        Assert.Equal(new (string?, string?)[] { ("a", null), ("b", "x") }, read.Select(r => (r.Entry.name, r.Entry.note)));
+    }
+
     class StrictPoco {
         [ParquetRequired]
         public string Value { get; set; } = "";

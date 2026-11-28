@@ -261,7 +261,7 @@ public static class ParquetClrSchemaExtensions {
 
             return new StructField(columnName, fields) {
                 ClrPropName = propertyName,
-                IsNullable = baseType.IsNullable() || t.IsSystemNullable()
+                IsNullable = (baseType.IsNullable() || t.IsSystemNullable()) && member?.IsRequired != true
             };
         }
 

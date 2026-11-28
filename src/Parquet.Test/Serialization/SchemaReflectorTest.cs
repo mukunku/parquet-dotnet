@@ -345,6 +345,28 @@ public class SchemaReflectorTest : TestBase {
         Assert.Equal(2, df.MaxDefinitionLevel);
     }
 
+    class RequiredStructPoco {
+        public int Id { get; set; }
+
+        [ParquetRequired]
+        public StructMemberPoco Member { get; set; } = new();
+
+        public StructMemberPoco? OptionalMember { get; set; }
+    }
+
+    /// <summary>
+    /// [ParquetRequired] makes a class or struct property a required struct. It used to be ignored, so such a property
+    /// was always optional.
+    /// </summary>
+    [Fact]
+    public void StructRequired() {
+        ParquetSchema schema = typeof(RequiredStructPoco).GetParquetSchema(true);
+
+        Assert.False(schema[1].IsNullable);
+        Assert.True(schema[2].IsNullable);
+        Assert.Equal(1, ((StructField)schema[1]).Children[0].MaxDefinitionLevel);   // only its own nullability
+    }
+
     class ListOfDictionariesPoco {
         public int Id { get; set; }
         public List<Dictionary<string, int>>? Maps { get; set; }

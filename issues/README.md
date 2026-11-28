@@ -46,7 +46,7 @@ Issues from the deleted GitHub repository aloneguid/parquet-dotnet, recovered fr
 | [584](584.md) | [BUG]:  | 2025-01-03 | Recovered | Can't do: incomplete information |
 | [586](586.md) | Untyped serializer and complex types (class or struct) | 2025-01-09 | Recovered | Works in 6.x: declare structs with `StructField` |
 | [588](588.md) | Feature Request: Full Nanosecond precision support | 2025-01-13 | Recovered | |
-| [589](589.md) | DataFrame WriteAsync always creates nullable data types in schema | 2025-01-14 | Recovered | |
+| [589](589.md) | DataFrame WriteAsync always creates nullable data types in schema | 2025-01-14 | Recovered | Won't do: DataFrame doesn't track nullability; reading back works since 6.2.1 |
 | [590](590.md) | Is there a way to create a reader without a seekable stream? | 2025-01-21 | Recovered | Won't do: Parquet requires a seekable stream |
 | [591](591.md) | [BUG]: Incorrect values read for column pathOrInlineDv in version 3.10.0 | 2025-01-30 | Recovered | 4.10.0 (per the reporter) |
 | [594](594.md) | [BUG]: Cannot Serialize List of Dictionary | 2025-02-11 | Recovered | 6.2.1 |
