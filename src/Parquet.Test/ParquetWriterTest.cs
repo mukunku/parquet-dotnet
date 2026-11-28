@@ -115,6 +115,51 @@ public class ParquetWriterTest : TestBase {
     }
 
     /// <summary>
+    /// The declared sort order is written to the metadata of row groups created after it is set, with column indexes
+    /// counting leaf columns as the spec defines (issue #614).
+    /// </summary>
+    [Fact]
+    public async Task SortingColumns_written_to_row_groups() {
+        var name = new DataField<string>("name");
+        var id = new DataField<int>("id");
+        var time = new DataField<DateTime>("time");
+        var ms = new MemoryStream();
+
+        await using(ParquetWriter writer = await ParquetWriter.CreateAsync(new ParquetSchema(name, id, time), ms)) {
+            using(ParquetRowGroupWriter rg = writer.CreateRowGroup()) {   // before the sort order is set
+                await rg.WriteAsync(name, new string?[] { "b" });
+                await rg.WriteAsync<int>(id, new[] { 2 });
+                await rg.WriteAsync<DateTime>(time, new[] { DateTime.UtcNow });
+            }
+
+            writer.SortingColumns = [new(id), new(time, Descending: true, NullsFirst: true)];
+            using(ParquetRowGroupWriter rg = writer.CreateRowGroup()) {
+                await rg.WriteAsync(name, new string?[] { "a", "c" });
+                await rg.WriteAsync<int>(id, new[] { 1, 3 });
+                await rg.WriteAsync<DateTime>(time, new[] { DateTime.UtcNow, DateTime.UtcNow });
+            }
+        }
+
+        ms.Position = 0;
+        await using ParquetReader reader = await ParquetReader.CreateAsync(ms);
+        Assert.Null(reader.Metadata!.RowGroups[0].SortingColumns);
+        Assert.Collection(reader.Metadata.RowGroups[1].SortingColumns!,
+            c => Assert.Equal((1, false, false), (c.ColumnIdx, c.Descending, c.NullsFirst)),
+            c => Assert.Equal((2, true, true), (c.ColumnIdx, c.Descending, c.NullsFirst)));
+    }
+
+    [Fact]
+    public async Task SortingColumns_field_not_in_schema_throws() {
+        var id = new DataField<int>("id");
+        await using ParquetWriter writer = await ParquetWriter.CreateAsync(new ParquetSchema(id), new MemoryStream());
+
+        ArgumentException ex = Assert.Throws<ArgumentException>(() =>
+            writer.SortingColumns = [new(new DataField<int>("missing"))]);
+        Assert.Contains("missing", ex.Message);
+        Assert.Null(writer.SortingColumns);
+    }
+
+    /// <summary>
     /// The low-level WriteAllPartsAsync, where definition levels are passed in, can attach custom column metadata like
     /// WriteAsync does (issue #794). The original overload without metadata keeps working unchanged.
     /// </summary>

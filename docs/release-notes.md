@@ -2,6 +2,7 @@
 
 ## New
 - `ParquetRowGroupWriter.WriteAllPartsAsync` has an overload that takes custom column metadata, like `WriteAsync` already did. The existing overload is unchanged. ([#794](../issues/794.md))
+- `ParquetWriter.SortingColumns` declares which columns the rows are sorted by, written to the metadata of each row group created after it is set, like pyarrow's `sorting_columns`. Some readers, e.g. DataFusion, use it to skip sorting. Parquet.Net does not sort or check the data, so only declare an order the rows really have. ([#614](../issues/614.md))
 
 ## Bugs fixed
 - Columns inside lists and maps could not be read from data page V2 files, which pyarrow writes with `data_page_version="2.0"`. Reading failed with "The method or operation is not implemented", because the V2 page reader stopped right after reading the repetition levels.

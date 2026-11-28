@@ -22,20 +22,22 @@ public class ParquetRowGroupWriter : IDisposable {
     private readonly Stream _stream;
     private readonly ThriftFooter _footer;
     private readonly ParquetOptions _options;
-    private readonly RowGroup _owGroup;
+    private readonly RowGroup _rowGroup;
     private readonly SchemaElement[] _thschema;
     private int _colIdx;
 
     internal ParquetRowGroupWriter(
        Stream stream,
        ThriftFooter footer,
-       ParquetOptions options) {
+       ParquetOptions options,
+       List<SortingColumn>? sortingColumns = null) {
         _stream = stream ?? throw new ArgumentNullException(nameof(stream));
         _footer = footer ?? throw new ArgumentNullException(nameof(footer));
         _options = options;
 
-        _owGroup = _footer.AddRowGroup();
-        _owGroup.Columns = new List<ColumnChunk>();
+        _rowGroup = _footer.AddRowGroup();
+        _rowGroup.Columns = new List<ColumnChunk>();
+        _rowGroup.SortingColumns = sortingColumns;
         _thschema = _footer.GetWriteableSchema();
     }
 
@@ -247,7 +249,7 @@ public class ParquetRowGroupWriter : IDisposable {
         }
 
         ColumnChunk chunk = await writer.WriteAsync(path, wc, cancellationToken);
-        _owGroup.Columns.Add(chunk);
+        _rowGroup.Columns.Add(chunk);
     }
 
     /// <summary>
@@ -272,11 +274,11 @@ public class ParquetRowGroupWriter : IDisposable {
     /// </summary>
     public void Dispose() {
         //row count is known only after at least one column is written
-        _owGroup.NumRows = RowCount ?? 0;
+        _rowGroup.NumRows = RowCount ?? 0;
 
         //row group's size is a sum of _uncompressed_ sizes of all columns in it, including the headers
         //luckily ColumnChunk already contains sizes of page+header in it's meta
-        _owGroup.TotalCompressedSize = _owGroup.Columns.Sum(c => c.MetaData!.TotalCompressedSize);
-        _owGroup.TotalByteSize = _owGroup.Columns.Sum(c => c.MetaData!.TotalUncompressedSize);
+        _rowGroup.TotalCompressedSize = _rowGroup.Columns.Sum(c => c.MetaData!.TotalCompressedSize);
+        _rowGroup.TotalByteSize = _rowGroup.Columns.Sum(c => c.MetaData!.TotalUncompressedSize);
     }
 }

@@ -56,7 +56,7 @@ Issues from the deleted GitHub repository aloneguid/parquet-dotnet, recovered fr
 | [609](609.md) | [BUG]: Floor - If first column is a boolean it is only partially rendered | 2025-04-07 | Recovered | Closed: Floor is not part of this fork |
 | [612](612.md) | [BUG]: Serialising a list of lists fails | 2025-04-17 | Recovered | 5.4.0 |
 | [613](613.md) | Required struct and DL miss match | 2025-04-30 | Recovered | |
-| [614](614.md) | How can I declare that a column is sorted ? | 2025-05-14 | Recovered | |
+| [614](614.md) | How can I declare that a column is sorted ? | 2025-05-14 | Recovered | 6.2.1 |
 | [618](618.md) | Support an option to have required reference types | 2025-06-05 | Not recovered | |
 | [621](621.md) | clarification of "zero dependencies" | 2025-06-16 | Recovered | Won't do: outdated |
 | [623](623.md) | DataPageHeaderV2.IsCompressed is defaulting to false on read even though the spec seems to say it should be true | 2025-06-20 | Recovered | 5.3.0 |

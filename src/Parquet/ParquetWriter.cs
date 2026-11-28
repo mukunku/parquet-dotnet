@@ -22,6 +22,8 @@ public sealed class ParquetWriter : ParquetActor, IAsyncDisposable {
     private readonly ParquetOptions _options;
     private bool _dataWritten;
     private readonly List<ParquetRowGroupWriter> _openedWriters = new List<ParquetRowGroupWriter>();
+    private IReadOnlyList<ParquetSortingColumn>? _sortingColumns;
+    private List<SortingColumn>? _thriftSortingColumns;
 
     private ParquetWriter(ParquetSchema schema, Stream output, ParquetOptions? options = null, bool append = false)
        : base(output.CanSeek == true ? output : new MeteredWriteStream(output)) {
@@ -58,11 +60,40 @@ public sealed class ParquetWriter : ParquetActor, IAsyncDisposable {
     public ParquetRowGroupWriter CreateRowGroup() {
         _dataWritten = true;
 
-        var writer = new ParquetRowGroupWriter(Stream, _footer!, _options);
+        var writer = new ParquetRowGroupWriter(Stream, _footer!, _options, _thriftSortingColumns);
 
         _openedWriters.Add(writer);
 
         return writer;
+    }
+
+    /// <summary>
+    /// Sort order to declare in the metadata of row groups created after this is set, most significant column first.
+    /// Set it right after creating the writer to declare it for the whole file. Null (the default) declares none.
+    /// </summary>
+    /// <remarks>
+    /// This only declares the order, Parquet.Net does not sort or check the data. Readers that trust it (e.g.
+    /// DataFusion) can return wrong results if the rows are not actually sorted this way.
+    /// </remarks>
+    /// <exception cref="ArgumentException">A column is not a data field of this writer's schema.</exception>
+    public IReadOnlyList<ParquetSortingColumn>? SortingColumns {
+        get => _sortingColumns;
+        set {
+            _thriftSortingColumns = value is { Count: > 0 } ? value.Select(ToThrift).ToList() : null;
+            _sortingColumns = value;
+        }
+    }
+
+    private SortingColumn ToThrift(ParquetSortingColumn column) {
+        ArgumentNullException.ThrowIfNull(column);
+        ArgumentNullException.ThrowIfNull(column.Field, nameof(column.Field));
+
+        // the spec defines the column index as the position among the leaf columns, which is the order of DataFields
+        int index = Array.FindIndex(_schema.DataFields, f => f.Path.Equals(column.Field.Path));
+        if(index < 0)
+            throw new ArgumentException($"sorting column '{column.Field.Path}' is not a data field of this writer's schema", nameof(SortingColumns));
+
+        return new SortingColumn { ColumnIdx = index, Descending = column.Descending, NullsFirst = column.NullsFirst };
     }
 
     /// <summary>
