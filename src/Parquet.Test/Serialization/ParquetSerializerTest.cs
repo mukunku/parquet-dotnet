@@ -949,6 +949,26 @@ public class ParquetSerializerTest : TestBase {
         }
     }
 
+    /// <summary>
+    /// Reading one row group must only allocate room for that row group's rows. The result list used to be sized for
+    /// the whole file, which ran out of memory on large files (issue #764).
+    /// </summary>
+    [Fact]
+    public async Task Deserialize_row_group_allocates_only_that_row_group() {
+        var data = Enumerable.Range(0, 100).Select(i => new Record { Timestamp = DateTime.UtcNow, EventName = "on", MeterValue = i }).ToList();
+        using var ms = new MemoryStream();
+        await ParquetSerializer.SerializeAsync(data, ms, new ParquetOptions { RowGroupSize = 20 });
+
+        ms.Position = 0;
+        var oneGroup = Assert.IsType<List<Record>>((await ParquetSerializer.DeserializeAsync<Record>(ms, rowGroupIndex: 2)).Data);
+        Assert.Equal(20, oneGroup.Count);
+        Assert.Equal(20, oneGroup.Capacity);
+
+        // an index past the last row group reads nothing, as before
+        ms.Position = 0;
+        Assert.Empty((await ParquetSerializer.DeserializeAsync<Record>(ms, rowGroupIndex: 5)).Data);
+    }
+
 
     [Fact]
     public async Task Specify_row_group_size_too_small() {

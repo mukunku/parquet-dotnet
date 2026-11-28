@@ -216,7 +216,10 @@ public static class ParquetSerializer {
 
         await using ParquetReader reader = await ParquetReader.CreateAsync(source, options, cancellationToken: cancellationToken);
 
-        long? requestedCapacity = reader.Metadata?.RowGroups.Sum(x => x.NumRows);
+        // size the result for the rows that will be read: one row group, or all of them
+        long? requestedCapacity = rowGroupIndex.HasValue
+            ? reader.Metadata?.RowGroups.ElementAtOrDefault(rowGroupIndex.Value)?.NumRows
+            : reader.Metadata?.RowGroups.Sum(x => x.NumRows);
         List<T> result = GetList<T>(requestedCapacity);
 
         for(int rgi = 0; rgi < reader.RowGroupCount; rgi++) {
@@ -466,8 +469,9 @@ public static class ParquetSerializer {
         if(requestedCapacity == null)
             return new List<T>();
 
+        // a list can't hold that many rows anyway, and pre-allocating int.MaxValue slots would fail right away
         if(requestedCapacity >= int.MaxValue)
-            return new List<T>(int.MaxValue);
+            return new List<T>();
 
         return new List<T>((int)requestedCapacity);
     }

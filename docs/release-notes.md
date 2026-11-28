@@ -2,6 +2,7 @@
 
 ## Bugs fixed
 - Columns inside lists and maps could not be read from data page V2 files, which pyarrow writes with `data_page_version="2.0"`. Reading failed with "The method or operation is not implemented", because the V2 page reader stopped right after reading the repetition levels.
+- `ParquetSerializer.DeserializeAsync` with `rowGroupIndex` allocated its result list for the rows of the whole file instead of just that row group, which could run out of memory on large files. Files with more than `int.MaxValue` rows also failed up front, trying to allocate a list of that size. ([#764](../issues/764.md))
 
 # 6.2.0
 
