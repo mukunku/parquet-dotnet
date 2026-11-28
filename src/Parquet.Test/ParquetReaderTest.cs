@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using Parquet.Schema;
 using Parquet.Test.Util;
@@ -52,7 +53,7 @@ public class ParquetReaderTest : TestBase {
         Assert.Equal([1], col0);
     }
 
-    [Fact(Skip = "todo: for some reason .Read (sync) is still called")]
+    [Fact]
     public async Task Reading_schema_uses_async_only_methods() {
         using Stream tf = OpenTestFile("map_simple.parquet");
         using Stream ao = new AsyncOnlyStream(tf, 3);
@@ -364,6 +365,13 @@ public class ParquetReaderTest : TestBase {
             }
             return _baseStream.Read(buffer, offset, count);
         }
+
+        // Stream's default async reads call the sync Read, so pass them straight to the base stream
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+            _baseStream.ReadAsync(buffer, offset, count, cancellationToken);
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+            _baseStream.ReadAsync(buffer, cancellationToken);
 
         public override long Seek(long offset, SeekOrigin origin) => _baseStream.Seek(offset, origin);
 

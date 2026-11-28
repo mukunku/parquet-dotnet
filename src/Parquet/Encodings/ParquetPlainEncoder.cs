@@ -123,7 +123,8 @@ static class ParquetPlainEncoder {
         } else if(t == typeof(ReadOnlyMemory<byte>)) {
             ReadOnlySpan<ReadOnlyMemory<byte>> span = sourceSpan.AsSpan<T, ReadOnlyMemory<byte>>();
             Encode(span, destination);
-            // todo: minmax
+            // Min/max statistics are explicitly not written for binary data. Unbounded values would bloat the footer,
+            // and raw bytes may carry logical types whose sort order is not unsigned byte order (e.g. DECIMAL).
         } else if(t == typeof(Guid)) {
             ReadOnlySpan<Guid> span = sourceSpan.AsSpan<T, Guid>();
             Encode(span, destination);

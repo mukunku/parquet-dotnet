@@ -253,7 +253,6 @@ class DataColumnReader {
             case Encoding.RLE: { // 3
                     if(_dataField.ClrType == typeof(bool)) {
                         // for boolean values, we need to read into temporary int buffer and convert to booleans.
-                        // todo: we can optimise this by implementing boolean RLE decoder
                         Span<bool> dest = rc.ValuesToReadInto.AsSpan<T, bool>();
 
                         // Booleans are RLE encoded with bit width 1, and in data pages (V1 and V2) the encoded data

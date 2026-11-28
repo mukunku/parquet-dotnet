@@ -570,6 +570,36 @@ public class ParquetReaderOnTestFilesTest : TestBase {
     }
 
     /// <summary>
+    /// Legacy LIST whose repeated group is named "array" (backward compatibility rule 3 in the Parquet spec), so the
+    /// repeated group itself is the element, here a MAP:
+    ///   optional group maps (LIST) { repeated group array (MAP) { repeated group key_value { required int32 key; optional int32 value; } } }
+    /// Copied from ParquetViewer's test data (LEGACY_NESTED_REPEATED_MAP_TEST.parquet), hand written as pyarrow refuses
+    /// it. Rows (lists of maps): [{1: 10}, {2: 20, 3: 30}], null, [], [{}] (one empty map), [{4: null}].
+    /// </summary>
+    [Fact(Skip = "todo: legacy LIST rules 2 and 3 are not implemented in SchemaEncoder, the 'array' group is read as a modern LIST and fails with \"failed to deserialize column 'maps/array/key_value/key'\"")]
+    public async Task LegacyList_ArrayOfMaps_Rule3() {
+        using Stream s = OpenTestFile("special/legacy_list_array_of_maps.parquet");
+        IList<Dictionary<string, object>> rows = (await ParquetSerializer.DeserializeUntypedAsync(s)).Data;
+
+        Assert.Equal(5, rows.Count);
+        Assert.Equal(new object[] { 0, 1, 2, 3, 4 }, rows.Select(r => r["id"]));
+
+        var row0 = Assert.IsAssignableFrom<IList>(rows[0]["maps"]);
+        Assert.Equal(2, row0.Count);
+        var map0 = Assert.IsAssignableFrom<IDictionary>(row0[0]);
+        Assert.Equal(10, map0[1]);
+        var map1 = Assert.IsAssignableFrom<IDictionary>(row0[1]);
+        Assert.Equal(2, map1.Count);
+        Assert.Equal(30, map1[3]);
+
+        Assert.False(rows[1].ContainsKey("maps"));
+        Assert.Empty(Assert.IsAssignableFrom<IList>(rows[2]["maps"]));
+        Assert.Empty(Assert.IsAssignableFrom<IDictionary>(Assert.Single(Assert.IsAssignableFrom<IList>(rows[3]["maps"]))));
+        var map4 = Assert.IsAssignableFrom<IDictionary>(Assert.Single(Assert.IsAssignableFrom<IList>(rows[4]["maps"])));
+        Assert.Null(map4[4]);
+    }
+
+    /// <summary>
     /// Lists, maps and nested lists in data page V2, which used to fail with NotImplementedException as soon as a column
     /// had repetition levels. Written by pyarrow 23.0.1 with 1000 rows and 512 byte pages, so each column has many pages,
     /// once as data page V1 (snappy) and twice as V2 (gzip and uncompressed). Row i has:

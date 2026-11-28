@@ -1259,11 +1259,6 @@ public class ParquetSerializerTest : TestBase {
         Assert.Equal(data.Select(d => d.Time), data2.Select(d => d.Time));
     }
 
-    // todo: check that TimeOnly restrictions fire.
-    
-    // todo: same but for dictionary-based
-    
-
     private struct StructWithIntProp {
         public int Id { get; set; }
     }
