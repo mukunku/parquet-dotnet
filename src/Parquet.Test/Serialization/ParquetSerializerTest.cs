@@ -791,6 +791,51 @@ public class ParquetSerializerTest : TestBase {
         await DictCompareAsync<IdWithTags>(data, true);
     }
 
+    class MapValuePoco {
+        public string? First { get; set; }
+        public string? Second { get; set; }
+        public int Third { get; set; }
+    }
+
+    class IdWithStructMap {
+        public int Id { get; set; }
+        public Dictionary<string, MapValuePoco?>? Items { get; set; }
+    }
+
+    /// <summary>
+    /// Maps with class values used to fail to read with a NullReferenceException on the value's second property: the map
+    /// released its entry list once every key had a value, which already happens while reading the first property.
+    /// </summary>
+    [Fact]
+    public async Task Map_StructValue_Serde() {
+        var data = new List<IdWithStructMap> {
+            new() { Id = 1, Items = new() {
+                ["a"] = new MapValuePoco { First = "a1", Second = "a2", Third = 1 },
+                ["b"] = new MapValuePoco { First = "b1", Second = null, Third = 2 },
+                ["c"] = null
+            } },
+            new() { Id = 2, Items = new() },
+            new() { Id = 3, Items = new() { ["d"] = new MapValuePoco { First = null, Second = "d2", Third = 4 } } },
+        };
+
+        await CompareAsync(data);
+    }
+
+    class IdWithListMap {
+        public int Id { get; set; }
+        public Dictionary<string, List<int>>? Items { get; set; }
+    }
+
+    [Fact]
+    public async Task Map_ListValue_Serde() {
+        var data = new List<IdWithListMap> {
+            new() { Id = 1, Items = new() { ["a"] = [1, 2, 3], ["b"] = [4], ["c"] = [] } },
+            new() { Id = 2, Items = new() { ["d"] = [5, 6] } },
+        };
+
+        await CompareAsync(data);
+    }
+
     class ContainerForIdWithTags {
         public string? Name { get; set; }
         public IdWithTags? StructMember { get; set; }
