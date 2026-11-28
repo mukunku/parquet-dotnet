@@ -62,7 +62,7 @@ Issues from the deleted GitHub repository aloneguid/parquet-dotnet, recovered fr
 | [623](623.md) | DataPageHeaderV2.IsCompressed is defaulting to false on read even though the spec seems to say it should be true | 2025-06-20 | Recovered | 5.3.0 |
 | [624](624.md) | Ability to specify custom deserialization for a specific type | 2025-06-21 | Recovered | |
 | [626](626.md) | NAOT Warning: TypeExtensions.GetNullable(Type) | 2025-06-27 | Recovered | Won't do: fixing 1 AOT issue won't address 70+ other issues |
-| [627](627.md) | IAsyncEnumerable serializer | 2025-07-02 | Recovered | |
+| [627](627.md) | IAsyncEnumerable serializer | 2025-07-02 | Recovered | Won't do: would shift the memory concern from the caller to the library |
 | [628](628.md) | How to enable dictionary encoding? | 2025-07-14 | Recovered | 5.5.0 |
 | [630](630.md) | [BUG]: Serialize doesn't handle empty + null list of nullable type | 2025-07-20 | Recovered | 5.2.0 |
 | [634](634.md) | [BUG]: Floor has incorrect installer hash when fetched from winget | 2025-08-02 | Recovered | Closed: Floor is not part of this fork |
