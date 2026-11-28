@@ -949,6 +949,32 @@ public class ParquetSerializerTest : TestBase {
         }
     }
 
+    class WithTimeSpan {
+        public int Id { get; set; }
+        public TimeSpan Duration { get; set; }
+    }
+
+    class WithTimeSpanList {
+        public List<TimeSpan?>? Durations { get; set; }
+    }
+
+    /// <summary>
+    /// Parquet has no duration type, so TimeSpan is not supported and says so. The class serializer used to write it as a
+    /// struct of TimeSpan's own properties (Ticks, Days, TotalHours etc.) that could not be read back (issue #533).
+    /// </summary>
+    [Fact]
+    public async Task TimeSpan_is_not_supported() {
+        NotSupportedException ex = await Assert.ThrowsAsync<NotSupportedException>(() =>
+            ParquetSerializer.SerializeAsync(new[] { new WithTimeSpan { Duration = TimeSpan.FromHours(30) } }, new MemoryStream()));
+        Assert.Contains("'Duration' is a TimeSpan, which has no Parquet type", ex.Message);
+
+        await Assert.ThrowsAsync<NotSupportedException>(() =>
+            ParquetSerializer.SerializeAsync(new[] { new WithTimeSpanList { Durations = [TimeSpan.Zero] } }, new MemoryStream()));
+
+        ex = Assert.Throws<NotSupportedException>(() => new DataField<TimeSpan>("d"));
+        Assert.Contains("'d' is a TimeSpan", ex.Message);
+    }
+
     public record EventRecord {
         public int Id { get; set; }
         public string? Name { get; set; }

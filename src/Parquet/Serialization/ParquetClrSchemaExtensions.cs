@@ -58,7 +58,6 @@ public static class ParquetClrSchemaExtensions {
 
         public ParquetTimestampAttribute? TimestampAttribute => mi.GetCustomAttribute<ParquetTimestampAttribute>();
 
-        public ParquetMicroSecondsTimeAttribute? MicroSecondsTimeAttribute => mi.GetCustomAttribute<ParquetMicroSecondsTimeAttribute>();
 
         public ParquetDecimalAttribute? DecimalAttribute => mi.GetCustomAttribute<ParquetDecimalAttribute>();
 
@@ -228,6 +227,11 @@ public static class ParquetClrSchemaExtensions {
         Type baseType = t.IsNullable() ? t.GetNonNullable() : t;
         if(member != null && member.IsLegacyRepeatable && !baseType.IsGenericIDictionary() && baseType.TryExtractIEnumerableType(out Type? bti)) {
             baseType = bti!;
+        }
+
+        // otherwise it would be treated as a struct of TimeSpan's own properties (Ticks, Days, TotalHours etc.)
+        if(baseType == typeof(TimeSpan)) {
+            throw new NotSupportedException(DataField.TimeSpanNotSupportedMessage(propertyName));
         }
 
         if(DataField.CanCreateFrom(baseType)) {

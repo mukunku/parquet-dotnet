@@ -28,7 +28,7 @@ Issues from the deleted GitHub repository aloneguid/parquet-dotnet, recovered fr
 | [525](525.md) | [BUG]: Floor does not handle Dictionary<string, DateTime> | 2024-07-01 | Recovered | Closed: Floor is not part of this fork |
 | [531](531.md) | Support Dictionary encoding for more types. | 2024-07-09 | Recovered | 4.25.0 |
 | [532](532.md) | Support RLE encoding in data pages for bools | 2024-07-16 | Recovered | |
-| [533](533.md) | [BUG]: Incorrect data type for TimeSpan | 2024-07-19 | Recovered | |
+| [533](533.md) | [BUG]: Incorrect data type for TimeSpan | 2024-07-19 | Recovered | 6.2.1 (clear error, Parquet has no duration type) |
 | [535](535.md) | [BUG]: non null string fails with InvalidDataException and is wrongly flagged as nullable | 2024-07-22 | Recovered | |
 | [544](544.md) | [BUG]: "don't know how to skip type Set" error | 2024-08-26 | Recovered | 6.2.0 |
 | [545](545.md) | Support `ParquetTimestampResolution.Microseconds` for Unity (.Net Standard 2.1) | 2024-09-01 | Recovered | Won't do: .NET Standard isn't supported |
@@ -51,7 +51,7 @@ Issues from the deleted GitHub repository aloneguid/parquet-dotnet, recovered fr
 | [591](591.md) | [BUG]: Incorrect values read for column pathOrInlineDv in version 3.10.0 | 2025-01-30 | Recovered | 4.10.0 (per the reporter) |
 | [594](594.md) | [BUG]: Cannot Serialize List of Dictionary | 2025-02-11 | Recovered | |
 | [599](599.md) | DELTA_BINARY_PACKED on short,ushort,ulong,uint | 2025-02-28 | Partially recovered | 5.3.0 |
-| [600](600.md) | isAdjustedToUTC is not valid. | 2025-03-03 | Recovered | |
+| [600](600.md) | isAdjustedToUTC is not valid. | 2025-03-03 | Recovered | 6.2.0 |
 | [608](608.md) | Standardize the usage of "serialize" over "serialise" | 2025-04-03 | Recovered | 6.2.0 |
 | [609](609.md) | [BUG]: Floor - If first column is a boolean it is only partially rendered | 2025-04-07 | Recovered | Closed: Floor is not part of this fork |
 | [612](612.md) | [BUG]: Serialising a list of lists fails | 2025-04-17 | Recovered | 5.4.0 |

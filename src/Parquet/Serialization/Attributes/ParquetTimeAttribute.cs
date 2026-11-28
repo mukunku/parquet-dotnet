@@ -4,7 +4,7 @@ using Parquet.Schema;
 namespace Parquet.Serialization.Attributes;
 
 /// <summary>
-/// Customize the time format of a time property. Applicable to <see cref="TimeSpan"/>, <see cref="TimeOnly"/>, <see cref="int"/> and <see cref="long"/>.
+/// Customize the time format of a time property. Applicable to <see cref="TimeOnly"/>, <see cref="int"/> and <see cref="long"/>.
 /// </summary>
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Field)]
 public class ParquetTimeAttribute : Attribute {
