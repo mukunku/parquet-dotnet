@@ -836,6 +836,39 @@ public class ParquetSerializerTest : TestBase {
         await CompareAsync(data);
     }
 
+    /// <summary>
+    /// Untyped deserialization of maps whose values are structs or lists. It used to fail to compile the assembler with
+    /// "Instance property 'Item(String)' is not defined for type ParquetMapKV", as only single column values were
+    /// read through the map entry's Key/Value properties.
+    /// </summary>
+    [Fact]
+    public async Task Map_StructAndListValue_Untyped() {
+        using var structMs = new MemoryStream();
+        await ParquetSerializer.SerializeAsync(new List<IdWithStructMap> {
+            new() { Id = 1, Items = new() { ["a"] = new MapValuePoco { First = "a1", Second = "a2", Third = 1 }, ["c"] = null } },
+            new() { Id = 2, Items = new() },
+        }, structMs);
+        structMs.Position = 0;
+        IList<Dictionary<string, object>> structRows = (await ParquetSerializer.DeserializeUntypedAsync(structMs)).Data;
+
+        var items = Assert.IsAssignableFrom<System.Collections.IDictionary>(structRows[0]["Items"]);
+        var a = Assert.IsAssignableFrom<IDictionary<string, object>>(items["a"]);
+        Assert.Equal(("a1", "a2", 1), ((string)a["First"], (string)a["Second"], (int)a["Third"]));
+        Assert.Null(items["c"]);
+        Assert.Empty(Assert.IsAssignableFrom<System.Collections.IDictionary>(structRows[1]["Items"]));
+
+        using var listMs = new MemoryStream();
+        await ParquetSerializer.SerializeAsync(new List<IdWithListMap> {
+            new() { Id = 1, Items = new() { ["a"] = [1, 2], ["b"] = [] } },
+        }, listMs);
+        listMs.Position = 0;
+        IList<Dictionary<string, object>> listRows = (await ParquetSerializer.DeserializeUntypedAsync(listMs)).Data;
+
+        var lists = Assert.IsAssignableFrom<System.Collections.IDictionary>(listRows[0]["Items"]);
+        Assert.Equal(new[] { 1, 2 }, Assert.IsAssignableFrom<IEnumerable<int>>(lists["a"]));
+        Assert.Empty(Assert.IsAssignableFrom<IEnumerable<int>>(lists["b"]));
+    }
+
     class ContainerForIdWithTags {
         public string? Name { get; set; }
         public IdWithTags? StructMember { get; set; }

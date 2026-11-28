@@ -402,8 +402,8 @@ class FieldAssemblerCompiler<TClass> {
             Expression accessor;
             Expression isNull;
 
-            // is this a key or a value?
-            if(parentField != null && parentField.SchemaType == SchemaType.Map && field.SchemaType == SchemaType.Data) {
+            // is this a key or a value? (also when the value is a struct or a list, not just a single column)
+            if(parentField != null && parentField.SchemaType == SchemaType.Map) {
                 accessor = Expression.Property(rootVar, field.Name);
                 isNull = Expression.Equal(Expression.Convert(accessor, typeof(object)), Expression.Constant(null));
             } else {
