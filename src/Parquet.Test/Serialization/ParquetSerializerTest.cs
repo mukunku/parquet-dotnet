@@ -949,6 +949,36 @@ public class ParquetSerializerTest : TestBase {
         }
     }
 
+    class StringRecord {
+        public string? Name { get; set; }
+    }
+
+    /// <summary>
+    /// Strings are decoded once: rows that share a dictionary value get the same string instance, as in v5, instead
+    /// of a copy per row (issue #797, string reads allocated twice as much as v5).
+    /// </summary>
+    [Fact]
+    public async Task Deserialize_dictionary_strings_share_instances() {
+        var data = Enumerable.Range(0, 100).Select(i => new StringRecord { Name = (i % 2 == 0) ? "even" : "odd" }).ToList();
+        using var ms = new MemoryStream();
+        var options = new ParquetOptions();
+        options.ColumnEncodingHints[nameof(StringRecord.Name)] = EncodingHint.Dictionary;
+        await ParquetSerializer.SerializeAsync(data, ms, options);
+
+        ms.Position = 0;
+        await using(ParquetReader reader = await ParquetReader.CreateAsync(ms, leaveStreamOpen: true)) {
+            using ParquetRowGroupReader rg = reader.OpenRowGroupReader(0);
+            Assert.Contains(rg.GetMetadata(reader.Schema.DataFields[0])!.MetaData!.Encodings,
+                e => e is Meta.Encoding.PLAIN_DICTIONARY or Meta.Encoding.RLE_DICTIONARY);
+        }
+
+        ms.Position = 0;
+        IList<StringRecord> rows = (await ParquetSerializer.DeserializeAsync<StringRecord>(ms)).Data;
+        Assert.Equal(data.Select(d => d.Name), rows.Select(r => r.Name));
+        Assert.Same(rows[0].Name, rows[2].Name);
+        Assert.Same(rows[1].Name, rows[99].Name);
+    }
+
     /// <summary>
     /// Reading one row group must only allocate room for that row group's rows. The result list used to be sized for
     /// the whole file, which ran out of memory on large files (issue #764).

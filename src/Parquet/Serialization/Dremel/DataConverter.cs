@@ -14,7 +14,17 @@ using ROMB = ReadOnlyMemory<byte>;
 static class DataConverter {
     #region [ Conversion adapters ]
 
-    private static string ConvertRomOfCharToString(ReadOnlyMemory<char> memory) => new(memory.Span);
+    private static string ConvertRomOfCharToString(ReadOnlyMemory<char> memory) => ToStringNoCopy(memory);
+
+    /// <summary>
+    /// The decoders back string values with strings, so the string is usually returned as is: no copy, and rows
+    /// that share a dictionary value share one string instance. Other memory is copied into a new string.
+    /// </summary>
+    internal static string ToStringNoCopy(ReadOnlyMemory<char> memory) =>
+        System.Runtime.InteropServices.MemoryMarshal.TryGetString(memory, out string? s, out int start, out int length)
+            && start == 0 && length == s.Length
+            ? s
+            : new string(memory.Span);
     private static ReadOnlyMemory<char> ConvertStringToRomOfChar(string str) => str.AsMemory();
     
     private static byte[] ConvertRomOfByteToByteArray(ReadOnlyMemory<byte> memory) => memory.ToArray();

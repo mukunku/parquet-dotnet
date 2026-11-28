@@ -1404,30 +1404,21 @@ static class ParquetPlainEncoder {
 
         int i = 0;
 
-        Decoder decoder = System.Text.Encoding.UTF8.GetDecoder();
-
+        // Values are backed by strings, so callers that need a string get it back without a copy
+        // (see DataConverter.ToStringNoCopy), and dictionary values stay shared between rows.
         if(tse.Type == TType.FIXED_LEN_BYTE_ARRAY) {
             if(tse.TypeLength == null)
                 throw new InvalidDataException($"type length must be set for {nameof(TType.FIXED_LEN_BYTE_ARRAY)}");
             int length = tse.TypeLength.Value;
 
             for(int spanIdx = 0; (spanIdx < source.Length) && (i < data.Length); i++) {
-
-                Span<byte> elementSpan = SliceValue(source, ref spanIdx, length, tse, i, data.Length);
-                char[] charBuffer = new char[System.Text.Encoding.UTF8.GetCharCount(elementSpan)];
-                decoder.GetChars(elementSpan, charBuffer, flush: true);
-                ReadOnlyMemory<char> charMemory = charBuffer.AsMemory();
-                data[i] = charMemory;
+                data[i] = E.GetString(SliceValue(source, ref spanIdx, length, tse, i, data.Length)).AsMemory();
             }
 
         } else {
 
             for(int spanIdx = 0; (spanIdx < source.Length) && (i < data.Length); i++) {
-                Span<byte> elementSpan = ReadLengthPrefixedValue(source, ref spanIdx, tse, i, data.Length);
-                char[] charBuffer = new char[System.Text.Encoding.UTF8.GetCharCount(elementSpan)];
-                decoder.GetChars(elementSpan, charBuffer, flush: true);
-                ReadOnlyMemory<char> charMemory = charBuffer.AsMemory();
-                data[i] = charMemory;
+                data[i] = E.GetString(ReadLengthPrefixedValue(source, ref spanIdx, tse, i, data.Length)).AsMemory();
             }
         }
         return i;

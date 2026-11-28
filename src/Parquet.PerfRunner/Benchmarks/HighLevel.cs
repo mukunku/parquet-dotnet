@@ -21,6 +21,16 @@ public class HighLevel {
     private int?[]? _intValues;
     private IMemoryOwner<int?>? _memoryToReadInto;
     private MemoryStream? _intsMs;
+
+    #region String benchmarks
+    // strings: 10% nulls, 1000 distinct values, which the writer dictionary encodes
+    private const int StringDataSize = 1_000_000;
+    private readonly ParquetSchema _stringsSchema = new ParquetSchema(new DataField<string>("s"));
+    private string?[]? _stringValues;
+    private IMemoryOwner<ReadOnlyMemory<char>?>? _stringsToReadInto;
+    private MemoryStream? _stringsMs;
+    #endregion
+
     private static readonly string[] TargetVersions = [
         "",
         //"5.5.0"
@@ -48,6 +58,10 @@ public class HighLevel {
         _intValues = Enumerable.Range(0, DataSize).Select(i => (i % 4 == 0) ? (int?)null : (int?)i).ToArray();
         _intsMs = await MakeFile(_intsSchema, _intValues);
         _memoryToReadInto = MemoryOwner<int?>.Allocate(DataSize);
+
+        _stringValues = Enumerable.Range(0, StringDataSize).Select(i => (i % 10 == 0) ? null : $"category_{i % 1000:D4}").ToArray();
+        _stringsMs = await WriteStrings(_stringValues);
+        _stringsToReadInto = MemoryOwner<ReadOnlyMemory<char>?>.Allocate(StringDataSize);
 
         Console.WriteLine($"parquet version: {Parquet.Globals.Version}");
     }
@@ -81,6 +95,36 @@ public class HighLevel {
         }
         ms.Position = 0;
         return ms;
+    }
+
+    private async Task<MemoryStream> WriteStrings(string?[] values) {
+        var ms = new MemoryStream();
+        await using(ParquetWriter writer = await ParquetWriter.CreateAsync(_stringsSchema, ms, new ParquetOptions { CompressionMethod = CM })) {
+            using(ParquetRowGroupWriter groupWriter = writer.CreateRowGroup()) {
+                await groupWriter.WriteAsync(_stringsSchema.DataFields[0], values);
+            }
+        }
+        return ms;
+    }
+
+    private async Task<MemoryStream> ReadStrings(Memory<ReadOnlyMemory<char>?> mem, MemoryStream ms) {
+        ms.Position = 0;
+        await using(ParquetReader reader = await ParquetReader.CreateAsync(ms)) {
+            using ParquetRowGroupReader rgr = reader.OpenRowGroupReader(0);
+            await rgr.ReadAsync<ReadOnlyMemory<char>>(reader.Schema.DataFields.First(), mem);
+        }
+        ms.Position = 0;
+        return ms;
+    }
+
+    [Benchmark]
+    public Task<MemoryStream> WriteNullableStrings() {
+        return WriteStrings(_stringValues!);
+    }
+
+    [Benchmark]
+    public Task<MemoryStream> ReadNullableStrings() {
+        return ReadStrings(_stringsToReadInto!.Memory, _stringsMs!);
     }
 
     [Benchmark]

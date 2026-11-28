@@ -3,6 +3,8 @@
 ## Bugs fixed
 - Columns inside lists and maps could not be read from data page V2 files, which pyarrow writes with `data_page_version="2.0"`. Reading failed with "The method or operation is not implemented", because the V2 page reader stopped right after reading the repetition levels.
 - `ParquetSerializer.DeserializeAsync` with `rowGroupIndex` allocated its result list for the rows of the whole file instead of just that row group, which could run out of memory on large files. Files with more than `int.MaxValue` rows also failed up front, trying to allocate a list of that size. ([#764](../issues/764.md))
+- Reading strings into `string` (class serializer, untyped deserialization) took up to twice as long and allocated twice as much memory as 5.x, because every value was decoded and then copied again. Dictionary encoded columns were hit hardest: 5.x shared one string per dictionary value, 6.x made a copy for every row. Decoded `ReadOnlyMemory<char>` values are now backed by strings, so they turn into a `string` without a copy, and rows with the same dictionary value share one instance again. Code reading `ReadOnlyMemory<char>` itself can do the same with `MemoryMarshal.TryGetString`. ([#797](../issues/797.md))
+- `DELTA_BYTE_ARRAY` strings with non-ASCII text could be read wrong: prefix lengths, which count bytes, were applied to already decoded characters, so e.g. "héllo2" following "héllo1" came back corrupted. Values are now rebuilt as bytes and then decoded.
 
 # 6.2.0
 

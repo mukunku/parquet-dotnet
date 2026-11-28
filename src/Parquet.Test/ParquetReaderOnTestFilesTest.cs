@@ -778,6 +778,20 @@ public class ParquetReaderOnTestFilesTest : TestBase {
     }
 
     /// <summary>
+    /// DELTA_BYTE_ARRAY strings with non-ASCII text sharing prefixes, written by pyarrow 23.0.1. Prefix lengths count
+    /// bytes, not characters, and used to be applied to already decoded characters, so e.g. "héllo2" (é is 2 bytes)
+    /// came back wrong.
+    /// </summary>
+    [Fact]
+    public async Task DeltaByteArray_Utf8_prefixes() {
+        using Stream s = OpenTestFile("special/delta_byte_array_utf8_pyarrow.parquet");
+        IList<Dictionary<string, object>> rows = (await ParquetSerializer.DeserializeUntypedAsync(s)).Data;
+
+        string?[] expected = ["héllo1", "héllo2", "héllo wörld", "héllo wörld", null, "日本語テキスト", "日本語テスト", "", "a", "añb", "añc", null, "zz"];
+        Assert.Equal(expected, rows.Select(r => r.TryGetValue("s", out object? v) ? (string?)v : null));
+    }
+
+    /// <summary>
     /// INT96 timestamps written by pyarrow 23.0.1 (<c>use_deprecated_int96_timestamps=True</c>, dictionary encoded),
     /// read as raw integers with <see cref="ParquetOptions.TreatBigIntegersAsDates"/> off. This used to fail with
     /// "Cannot use type 'System.Numerics.BigInteger'. Only value types without pointers or references are supported".
