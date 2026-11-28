@@ -491,7 +491,7 @@ public class ParquetSerializerTest : TestBase {
         public List<Dictionary<string, string>>? Maps { get; set; }
     }
 
-    [Fact(Skip = "needs major work on dictionaries, as we rely on collection covariance now, which is not the cast for List<T>")]
+    [Fact]
     public async Task List_Maps_Simple_Serde() {
         var data = Enumerable.Range(0, 10).Select(i => new ListOfMapsPoco {
             Id = i,
@@ -531,7 +531,7 @@ public class ParquetSerializerTest : TestBase {
     }
 
 
-    [Fact(Skip = "needs major work on dictionaries, as we rely on collection covariance now, which is not the cast for List<T>")]
+    [Fact]
     public async Task List_Maps_StuctValue_Serde() {
         var data = Enumerable.Range(0, 10).Select(i => new ListOfDictionariesOfStructsPoco {
             Id = i,

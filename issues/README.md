@@ -49,7 +49,7 @@ Issues from the deleted GitHub repository aloneguid/parquet-dotnet, recovered fr
 | [589](589.md) | DataFrame WriteAsync always creates nullable data types in schema | 2025-01-14 | Recovered | |
 | [590](590.md) | Is there a way to create a reader without a seekable stream? | 2025-01-21 | Recovered | Won't do: Parquet requires a seekable stream |
 | [591](591.md) | [BUG]: Incorrect values read for column pathOrInlineDv in version 3.10.0 | 2025-01-30 | Recovered | 4.10.0 (per the reporter) |
-| [594](594.md) | [BUG]: Cannot Serialize List of Dictionary | 2025-02-11 | Recovered | |
+| [594](594.md) | [BUG]: Cannot Serialize List of Dictionary | 2025-02-11 | Recovered | 6.2.1 |
 | [599](599.md) | DELTA_BINARY_PACKED on short,ushort,ulong,uint | 2025-02-28 | Partially recovered | 5.3.0 |
 | [600](600.md) | isAdjustedToUTC is not valid. | 2025-03-03 | Recovered | 6.2.0 |
 | [608](608.md) | Standardize the usage of "serialize" over "serialise" | 2025-04-03 | Recovered | 6.2.0 |

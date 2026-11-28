@@ -216,7 +216,7 @@ class FieldAssemblerCompiler<TClass> {
 
     private IEnumerable<Expression> CollectionAddNewDefaultItem(
         Expression collection, Type collectionType,
-        Expression element, Type elementType) {
+        Expression element, Type elementType, Type? newElementType) {
 
 
         if(collectionType.IsGenericIList()) {
@@ -224,7 +224,7 @@ class FieldAssemblerCompiler<TClass> {
             if(elementType.IsByRefLike) {
                 yield return Expression.Assign(element, Expression.Default(elementType));
             } else {
-                yield return Expression.Assign(element, Expression.New(elementType));
+                yield return Expression.Assign(element, Expression.New(newElementType ?? elementType));
             }
             yield return collection.IListAdd(collectionType, element, elementType);
             yield break;
@@ -261,9 +261,10 @@ class FieldAssemblerCompiler<TClass> {
         throw new NotSupportedException();
     }
 
+    // newElementType: type to create new elements as, when it differs from (derives from) elementType
     private Expression AddOrGetCollectionItem(
         Expression collection, int rlDepth,
-        Type collectionType, Type elementType) {
+        Type collectionType, Type elementType, Type? newElementType = null) {
 
         // realistically this method will be called only for IList<T> and IDictionary<K,V>
 
@@ -281,7 +282,7 @@ class FieldAssemblerCompiler<TClass> {
             Expression.IfThenElse(
                 Expression.LessThanOrEqual(paramDC.CollectionCount(collectionType), paramIdx),
 
-                Expression.Block(CollectionAddNewDefaultItem(paramDC, collectionType, paramResult, elementType)),
+                Expression.Block(CollectionAddNewDefaultItem(paramDC, collectionType, paramResult, elementType, newElementType)),
 
                 Expression.Assign(paramResult, CollectionGetItemByIndex(paramDC, collectionType, elementType, paramIdx))),
 
@@ -540,11 +541,18 @@ class FieldAssemblerCompiler<TClass> {
                 // Map is also repeated type, but key and value cannot be constructed independently.
                 ParameterExpression collectionElementVar = Expression.Variable(
                     collectionElementType, $"collElement_{nameTag}");
+
+                // a list of maps (e.g. List<Dictionary<K, V>>) creates its dictionaries as the ParquetMap they are
+                // assembled with, which is still a Dictionary; dictionaries standing for structs (untyped) stay as they are
+                Type? newElementType = schemaField is ListField { Item: MapField } && collectionElementType.IsGenericIDictionary()
+                    ? SanitizeType(collectionElementType, out _)
+                    : null;
+
                 leafExpr = Expression.Block(
                     [collectionElementVar],
 
                     Expression.Assign(collectionElementVar,
-                        AddOrGetCollectionItem(currentVar, rlDepth, currentVarType, collectionElementType)),
+                        AddOrGetCollectionItem(currentVar, rlDepth, currentVarType, collectionElementType, newElementType)),
 
                     // keep traversing the tree
                     AssembleRecord(collectionElementVar, collectionElementType,
