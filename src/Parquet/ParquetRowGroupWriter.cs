@@ -143,13 +143,35 @@ public class ParquetRowGroupWriter : IDisposable {
     /// <param name="repetitionLevels"></param>
     /// <param name="cancellationToken"></param>
     /// <typeparam name="T"></typeparam>
+    public Task WriteAllPartsAsync<T>(DataField field,
+        ReadOnlyMemory<T> values,
+        ReadOnlyMemory<int>? definitionValues,
+        ReadOnlyMemory<int>? repetitionLevels,
+        CancellationToken cancellationToken) where T : struct =>
+        WriteAllPartsAsync(field, values, definitionValues, repetitionLevels, null, cancellationToken);
+
+    /// <summary>
+    /// Writes a column of data to this row group, with custom metadata for the column. The column must correspond to
+    /// the next column in the schema, and all columns must be written in the order they appear in the schema. The
+    /// method will validate that the provided field matches the expected column from the schema and that all columns
+    /// have the same row count. If any of these validations fail, an exception will be thrown.
+    /// </summary>
+    /// <remarks>This method expects that you manually supply definition levels when writing nullable columns, therefore you should only use it for low-level high-performance operations and know what you are doing.</remarks>
+    /// <param name="field">The data field representing the column to write.</param>
+    /// <param name="values">The defined values to write for the column.</param>
+    /// <param name="definitionValues">Definition levels, required for nullable columns.</param>
+    /// <param name="repetitionLevels">Repetition levels, required for repeated columns.</param>
+    /// <param name="customMetadata">Custom metadata for the column, or null for none.</param>
+    /// <param name="cancellationToken">Optional cancellation token.</param>
+    /// <typeparam name="T"></typeparam>
     public async Task WriteAllPartsAsync<T>(DataField field,
         ReadOnlyMemory<T> values,
         ReadOnlyMemory<int>? definitionValues,
         ReadOnlyMemory<int>? repetitionLevels,
-        CancellationToken cancellationToken) where T : struct {
+        Dictionary<string, string>? customMetadata,
+        CancellationToken cancellationToken = default) where T : struct {
         using WritingColumn<T> wc = WritingColumn<T>.NewWritingColumn(field, values, definitionValues, repetitionLevels);
-        await WriteAsyncInternal(field, wc, null, cancellationToken);
+        await WriteAsyncInternal(field, wc, customMetadata, cancellationToken);
     }
 
     internal async Task WriteAsync<T>(DataField field, RawColumnData<T> data, CancellationToken cancellationToken) where T : struct {

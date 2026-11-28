@@ -114,6 +114,46 @@ public class ParquetWriterTest : TestBase {
         }
     }
 
+    /// <summary>
+    /// The low-level WriteAllPartsAsync, where definition levels are passed in, can attach custom column metadata like
+    /// WriteAsync does (issue #794). The original overload without metadata keeps working unchanged.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task WriteAllPartsAsync_custom_metadata(bool withMetadata) {
+        var id = new DataField<int?>("id");
+        var ms = new MemoryStream();
+        int[] defined = [1, 3];
+        int[] definitionLevels = [1, 0, 1];
+
+        await using(ParquetWriter writer = await ParquetWriter.CreateAsync(new ParquetSchema(id), ms)) {
+            using ParquetRowGroupWriter rg = writer.CreateRowGroup();
+            if(withMetadata) {
+                await rg.WriteAllPartsAsync<int>(id, defined, definitionLevels, null,
+                    new Dictionary<string, string> { ["source"] = "sensor-7" });
+            } else {
+                await rg.WriteAllPartsAsync<int>(id, defined, definitionLevels, null, System.Threading.CancellationToken.None);
+            }
+        }
+
+        ms.Position = 0;
+        await using ParquetReader reader = await ParquetReader.CreateAsync(ms);
+        using ParquetRowGroupReader rgr = reader.OpenRowGroupReader(0);
+        DataField field = reader.Schema.DataFields[0];
+        var values = new int?[3];
+        await rgr.ReadAsync<int>(field, values.AsMemory());
+        Assert.Equal(new int?[] { 1, null, 3 }, values);
+
+        List<Meta.KeyValue>? metadata = rgr.GetMetadata(field)!.MetaData!.KeyValueMetadata;
+        if(withMetadata) {
+            Meta.KeyValue kv = Assert.Single(metadata!);
+            Assert.Equal(("source", "sensor-7"), (kv.Key, kv.Value));
+        } else {
+            Assert.True(metadata == null || metadata.Count == 0);
+        }
+    }
+
     [Fact]
     public async Task Write_read_nullable_byte_Array() {
         var schema = new ParquetSchema(new DataField("Thing", typeof(byte[])));

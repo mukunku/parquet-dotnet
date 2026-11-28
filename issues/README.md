@@ -58,7 +58,7 @@ Issues from the deleted GitHub repository aloneguid/parquet-dotnet, recovered fr
 | [613](613.md) | Required struct and DL miss match | 2025-04-30 | Recovered | |
 | [614](614.md) | How can I declare that a column is sorted ? | 2025-05-14 | Recovered | |
 | [618](618.md) | Support an option to have required reference types | 2025-06-05 | Not recovered | |
-| [621](621.md) | clarification of "zero dependencies" | 2025-06-16 | Recovered | |
+| [621](621.md) | clarification of "zero dependencies" | 2025-06-16 | Recovered | Won't do: outdated |
 | [623](623.md) | DataPageHeaderV2.IsCompressed is defaulting to false on read even though the spec seems to say it should be true | 2025-06-20 | Recovered | 5.3.0 |
 | [624](624.md) | Ability to specify custom deserialization for a specific type | 2025-06-21 | Recovered | |
 | [626](626.md) | NAOT Warning: TypeExtensions.GetNullable(Type) | 2025-06-27 | Recovered | Won't do: fixing 1 AOT issue won't address 70+ other issues |
@@ -87,7 +87,7 @@ Issues from the deleted GitHub repository aloneguid/parquet-dotnet, recovered fr
 | [775](775.md) | [BUG]: There is no public API to read string values from a list column directly and no example | 2026-07-29 | Not recovered | Can't do: incomplete information |
 | [778](778.md) | [BUG]: element type System.DateTime is not supported in DELTA_BINARY_PACKED | 2026-08-05 | Not recovered | 6.2.0 |
 | [793](793.md) | Change Deserialization to use Activator.CreateInstance | 2026-09-18 | Not recovered | |
-| [794](794.md) | Add WriteAllPartsAsync() Overload to accept Custom Metadata | 2026-09-22 | Not recovered | |
+| [794](794.md) | Add WriteAllPartsAsync() Overload to accept Custom Metadata | 2026-09-22 | Not recovered | 6.2.1 |
 | [796](796.md) | [BUG]: TimeSpan/TimeOnly output not compatible with AWS Athena | 2026-09-28 | Not recovered | 6.2.0 (likely) |
 | [797](797.md) | Read Performance & Allocations Regressed For Strings in V6 vs. V5 | 2026-10-09 | Not recovered | 6.2.1 |
 | [800](800.md) | [BUG]: Corrupted readings on unknown parquet struct | 2026-11-04 | Not recovered | 6.2.0 (likely) |
