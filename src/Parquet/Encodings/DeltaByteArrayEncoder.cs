@@ -26,8 +26,9 @@ static class DeltaByteArrayEncoder {
         byte[] cur = ArrayPool<byte>.Shared.Rent(256);
         try {
             // the suffixes are a DELTA_LENGTH_BYTE_ARRAY: lengths, then the bytes back to back
-            DeltaBinaryPackedEncoder.Decode(s, suffixLengths, 0, valueCount, out int consumedBytes);
+            int suffixCount = DeltaBinaryPackedEncoder.Decode(s, suffixLengths, 0, valueCount, out int consumedBytes);
             s = s.Slice(consumedBytes);
+            valueCount = Math.Min(valueCount, suffixCount);   // never read lengths that weren't decoded
 
             int prevLength = 0;
             for(int i = 0; i < valueCount; i++) {

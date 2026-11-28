@@ -415,6 +415,23 @@ public class SchemaReflectorTest : TestBase {
         Assert.Equal(new[] { "A", "B" }, schema.Fields.Select(f => f.Name).OrderBy(n => n));
     }
 
+    class RequiredListOnlyPoco {
+        [ParquetRequired]
+        public List<StructMemberPoco>? Members { get; set; }
+    }
+
+    /// <summary>
+    /// [ParquetRequired] on a list makes the list required, not its struct elements, as in 6.2.0; element nullability
+    /// comes from [ParquetListElementRequired].
+    /// </summary>
+    [Fact]
+    public void ListRequired_elements_stay_optional() {
+        var lf = (ListField)typeof(RequiredListOnlyPoco).GetParquetSchema(true)[0];
+
+        Assert.False(lf.IsNullable);
+        Assert.True(lf.Item.IsNullable);
+    }
+
     class ListOfDictionariesPoco {
         public int Id { get; set; }
         public List<Dictionary<string, int>>? Maps { get; set; }

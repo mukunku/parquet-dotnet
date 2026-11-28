@@ -191,7 +191,7 @@ public static class ParquetClrSchemaExtensions {
         ClassMember? member,
         bool forWriting) {
 
-        Field listItemField = MakeField(elementType, ListField.ElementName, propertyName, member, forWriting)!;
+        Field listItemField = MakeField(elementType, ListField.ElementName, propertyName, member, forWriting, isListElement: true)!;
         if(member != null && member.IsListElementRequired) {
             listItemField.IsNullable = false;
         }
@@ -220,11 +220,13 @@ public static class ParquetClrSchemaExtensions {
     /// <param name="propertyName">Class property name</param>
     /// <param name="member">Optional <see cref="PropertyInfo"/> that can be used to get attribute metadata.</param>
     /// <param name="forWriting"></param>
+    /// <param name="isListElement">True for a list's element, whose nullability doesn't come from the list's [ParquetRequired].</param>
     /// <returns><see cref="DataField"/> or complex field (recursively scans class). Can return null if property is explicitly marked to be ignored.</returns>
     /// <exception cref="NotImplementedException"></exception>
     private static Field MakeField(Type t, string columnName, string propertyName,
         ClassMember? member,
-        bool forWriting) {
+        bool forWriting,
+        bool isListElement = false) {
 
         Type baseType = t.IsNullable() ? t.GetNonNullable() : t;
         if(member != null && member.IsLegacyRepeatable && !baseType.IsGenericIDictionary() && baseType.TryExtractIEnumerableType(out Type? bti)) {
@@ -263,7 +265,8 @@ public static class ParquetClrSchemaExtensions {
 
             return new StructField(columnName, fields) {
                 ClrPropName = propertyName,
-                IsNullable = (baseType.IsNullable() || t.IsSystemNullable()) && member?.IsRequired != true
+                // [ParquetRequired] applies to the property's own struct; a list's elements use [ParquetListElementRequired]
+                IsNullable = (baseType.IsNullable() || t.IsSystemNullable()) && (isListElement || member?.IsRequired != true)
             };
         }
 
