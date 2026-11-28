@@ -1,4 +1,4 @@
-# 6.2.1
+# 6.3.0
 
 ## New
 - `ParquetRowGroupWriter.WriteAllPartsAsync` has an overload that takes custom column metadata, like `WriteAsync` already did. The existing overload is unchanged. ([#794](../issues/794.md))
@@ -20,6 +20,7 @@
 - `[ParquetRequired]` had no effect on class and struct properties, so they were always written as optional structs. They are now written as required structs; a null value is written as a struct of empty fields, like a null `[ParquetRequired]` string is written as `""`.
 - Class serializer wrote F# records with mutable fields twice, e.g. columns `A` and `A@`, because it also picked up the public backing field the F# compiler generates. Fields with `@` in their name are compiler generated and now skipped. ([#557](../issues/557.md))
 - `DELTA_BYTE_ARRAY` strings with non-ASCII text could be read wrong: prefix lengths, which count bytes, were applied to already decoded characters, so e.g. "héllo2" following "héllo1" came back corrupted. Values are now rebuilt as bytes and then decoded.
+
 # 6.2.0
 
 ## New
