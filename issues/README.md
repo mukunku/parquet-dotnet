@@ -14,16 +14,16 @@ Issues from the deleted GitHub repository aloneguid/parquet-dotnet, recovered fr
 | # | Title | Created | Status | Fixed in |
 |---:|---|---|---|---|
 | [302](302.md) | Enum serialization | 2023-04-18 | Partially recovered | |
-| [367](367.md) | DataColumn sliced buffers | 2023-07-08 | Recovered | |
+| [367](367.md) | DataColumn sliced buffers | 2023-07-08 | Recovered | 6.0.0 |
 | [376](376.md) | Deserialize parquet file to JSON | 2023-08-02 | Recovered | 4.16.0 |
-| [393](393.md) | [BUG]: ArgumentOutOfRangeException thrown when trying to write column (interop type narrowing) | 2023-09-03 | Recovered | |
+| [393](393.md) | [BUG]: ArgumentOutOfRangeException thrown when trying to write column (interop type narrowing) | 2023-09-03 | Recovered | 5.5.0 |
 | [410](410.md) | [BUG]: ParquetSerializer doesn't support different JsonPropertyName and ClrPropertyName on struct fields | 2023-09-27 | Recovered | 4.17.0 |
 | [434](434.md) | Class deserializer should not require ParquetRequired attribute for required strings | 2023-11-21 | Recovered | |
 | [456](456.md) | [BUG]: Unable to deserialize class with Array | 2024-01-15 | Recovered | 4.22.1 |
 | [474](474.md) | support for object datatype | 2024-02-08 | Recovered | |
 | [484](484.md) | Feature request: add API for 2 step group writting | 2024-02-29 | Recovered | |
 | [488](488.md) | [BUG]: Enum Serialization | 2024-03-16 | Recovered | |
-| [507](507.md) | Feature requst: extend DataColumn API to read column values directly into provided Span/Memory/Array | 2024-05-02 | Partially recovered | |
+| [507](507.md) | Feature requst: extend DataColumn API to read column values directly into provided Span/Memory/Array | 2024-05-02 | Partially recovered | 6.0.0 |
 | [513](513.md) | Serialization of interface typed members | 2024-05-30 | Recovered | 4.24.0 |
 | [525](525.md) | [BUG]: Floor does not handle Dictionary<string, DateTime> | 2024-07-01 | Recovered | Closed: Floor is not part of this fork |
 | [531](531.md) | Support Dictionary encoding for more types. | 2024-07-09 | Recovered | 4.25.0 |
@@ -31,7 +31,7 @@ Issues from the deleted GitHub repository aloneguid/parquet-dotnet, recovered fr
 | [533](533.md) | [BUG]: Incorrect data type for TimeSpan | 2024-07-19 | Recovered | |
 | [535](535.md) | [BUG]: non null string fails with InvalidDataException and is wrongly flagged as nullable | 2024-07-22 | Recovered | |
 | [544](544.md) | [BUG]: "don't know how to skip type Set" error | 2024-08-26 | Recovered | 6.2.0 |
-| [545](545.md) | Support `ParquetTimestampResolution.Microseconds` for Unity (.Net Standard 2.1) | 2024-09-01 | Recovered | |
+| [545](545.md) | Support `ParquetTimestampResolution.Microseconds` for Unity (.Net Standard 2.1) | 2024-09-01 | Recovered | Won't do: .NET Standard isn't supported |
 | [548](548.md) | [BUG]:  | 2024-09-10 | Recovered | 5.0.0 |
 | [552](552.md) | [BUG]: Possible multiple enumeration while serializing | 2024-09-13 | Recovered | 6.2.1 |
 | [557](557.md) | [BUG]: breaking change: class serialization: F# records with mutable fields are duped with @ suffix | 2024-10-01 | Recovered | |
@@ -47,7 +47,7 @@ Issues from the deleted GitHub repository aloneguid/parquet-dotnet, recovered fr
 | [586](586.md) | Untyped serializer and complex types (class or struct) | 2025-01-09 | Recovered | |
 | [588](588.md) | Feature Request: Full Nanosecond precision support | 2025-01-13 | Recovered | |
 | [589](589.md) | DataFrame WriteAsync always creates nullable data types in schema | 2025-01-14 | Recovered | |
-| [590](590.md) | Is there a way to create a reader without a seekable stream? | 2025-01-21 | Recovered | |
+| [590](590.md) | Is there a way to create a reader without a seekable stream? | 2025-01-21 | Recovered | Won't do: Parquet requires a seekable stream |
 | [591](591.md) | [BUG]: Incorrect values read for column pathOrInlineDv in version 3.10.0 | 2025-01-30 | Recovered | 4.10.0 (per the reporter) |
 | [594](594.md) | [BUG]: Cannot Serialize List of Dictionary | 2025-02-11 | Recovered | |
 | [599](599.md) | DELTA_BINARY_PACKED on short,ushort,ulong,uint | 2025-02-28 | Partially recovered | 5.3.0 |
