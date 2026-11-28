@@ -18,6 +18,7 @@
 - Class and untyped deserialization could not read lists of dictionaries, e.g. `List<Dictionary<string, T>>`, failing with "Unable to cast object of type 'Dictionary' to type 'ParquetMap'". ([#594](../issues/594.md))
 - Untyped deserialization could not read dictionaries whose values are structs or lists, failing with "Instance property 'Item(String)' is not defined for type ParquetMapKV".
 - `[ParquetRequired]` had no effect on class and struct properties, so they were always written as optional structs. They are now written as required structs; a null value is written as a struct of empty fields, like a null `[ParquetRequired]` string is written as `""`.
+- Class serializer wrote F# records with mutable fields twice, e.g. columns `A` and `A@`, because it also picked up the public backing field the F# compiler generates. Fields with `@` in their name are compiler generated and now skipped. ([#557](../issues/557.md))
 - `DELTA_BYTE_ARRAY` strings with non-ASCII text could be read wrong: prefix lengths, which count bytes, were applied to already decoded characters, so e.g. "héllo2" following "héllo1" came back corrupted. Values are now rebuilt as bytes and then decoded.
 # 6.2.0
 

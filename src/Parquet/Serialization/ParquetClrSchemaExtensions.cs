@@ -106,8 +106,10 @@ public static class ParquetClrSchemaExtensions {
             ? allProps.Where(p => p.CanWrite)
             : allProps.Where(p => p.CanRead)).Select(p => new ClassPropertyMember(p)));
 
-        // fields are always read/write
+        // fields are always read/write. Names with '@' are compiler generated backing fields, e.g. F# makes a public
+        // field "A@" behind a mutable record field's property "A", which would otherwise be a duplicate column
         members.AddRange(t.GetFields(BindingFlags.Instance | BindingFlags.Public)
+            .Where(f => !f.Name.Contains('@'))
             .Select(f => new ClassFieldMember(f)));
 
         return members;

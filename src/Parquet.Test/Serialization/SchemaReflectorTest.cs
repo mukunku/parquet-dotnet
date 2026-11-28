@@ -1,5 +1,6 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json.Serialization;
 using Parquet.Schema;
 using Parquet.Serialization;
@@ -365,6 +366,53 @@ public class SchemaReflectorTest : TestBase {
         Assert.False(schema[1].IsNullable);
         Assert.True(schema[2].IsNullable);
         Assert.Equal(1, ((StructField)schema[1]).Children[0].MaxDefinitionLevel);   // only its own nullability
+    }
+
+    /// <summary>
+    /// Builds a type shaped like an F# [&lt;CLIMutable&gt;] record with a mutable field: property "A" over a public backing
+    /// field "A@", plus property "B". C# can't declare a field named "A@", so it is emitted.
+    /// </summary>
+    private static Type MakeFSharpLikeRecordType() {
+        var asm = System.Reflection.Emit.AssemblyBuilder.DefineDynamicAssembly(
+            new System.Reflection.AssemblyName("FSharpLikeRecords"), System.Reflection.Emit.AssemblyBuilderAccess.Run);
+        System.Reflection.Emit.TypeBuilder tb = asm.DefineDynamicModule("m").DefineType("Foo", System.Reflection.TypeAttributes.Public);
+
+        void AddProperty(string name, Type type, System.Reflection.FieldAttributes fieldAccess) {
+            System.Reflection.Emit.FieldBuilder field = tb.DefineField(name + "@", type, fieldAccess);
+            System.Reflection.Emit.PropertyBuilder prop = tb.DefineProperty(name, System.Reflection.PropertyAttributes.None, type, null);
+            const System.Reflection.MethodAttributes accessor = System.Reflection.MethodAttributes.Public |
+                System.Reflection.MethodAttributes.SpecialName | System.Reflection.MethodAttributes.HideBySig;
+
+            System.Reflection.Emit.MethodBuilder get = tb.DefineMethod("get_" + name, accessor, type, Type.EmptyTypes);
+            System.Reflection.Emit.ILGenerator gil = get.GetILGenerator();
+            gil.Emit(System.Reflection.Emit.OpCodes.Ldarg_0);
+            gil.Emit(System.Reflection.Emit.OpCodes.Ldfld, field);
+            gil.Emit(System.Reflection.Emit.OpCodes.Ret);
+            prop.SetGetMethod(get);
+
+            System.Reflection.Emit.MethodBuilder set = tb.DefineMethod("set_" + name, accessor, null, [type]);
+            System.Reflection.Emit.ILGenerator sil = set.GetILGenerator();
+            sil.Emit(System.Reflection.Emit.OpCodes.Ldarg_0);
+            sil.Emit(System.Reflection.Emit.OpCodes.Ldarg_1);
+            sil.Emit(System.Reflection.Emit.OpCodes.Stfld, field);
+            sil.Emit(System.Reflection.Emit.OpCodes.Ret);
+            prop.SetSetMethod(set);
+        }
+
+        AddProperty("A", typeof(int), System.Reflection.FieldAttributes.Public);     // mutable record field
+        AddProperty("B", typeof(double), System.Reflection.FieldAttributes.Private); // immutable record field
+        return tb.CreateType()!;
+    }
+
+    /// <summary>
+    /// Compiler generated backing fields (names with '@', e.g. F#'s "A@" behind a mutable record field) are not
+    /// columns. They used to be, duplicating the property's column as "A@" (issue #557).
+    /// </summary>
+    [Fact]
+    public void FSharpMutableRecordField_not_duplicated() {
+        ParquetSchema schema = MakeFSharpLikeRecordType().GetParquetSchema(false);
+
+        Assert.Equal(new[] { "A", "B" }, schema.Fields.Select(f => f.Name).OrderBy(n => n));
     }
 
     class ListOfDictionariesPoco {

@@ -20,7 +20,7 @@ Issues from the deleted GitHub repository aloneguid/parquet-dotnet, recovered fr
 | [410](410.md) | [BUG]: ParquetSerializer doesn't support different JsonPropertyName and ClrPropertyName on struct fields | 2023-09-27 | Recovered | 4.17.0 |
 | [434](434.md) | Class deserializer should not require ParquetRequired attribute for required strings | 2023-11-21 | Recovered | 6.2.1 |
 | [456](456.md) | [BUG]: Unable to deserialize class with Array | 2024-01-15 | Recovered | 4.22.1 |
-| [474](474.md) | support for object datatype | 2024-02-08 | Recovered | |
+| [474](474.md) | support for object datatype | 2024-02-08 | Recovered | Won't do: a Parquet column needs one fixed type, use the untyped serializer for dynamic data |
 | [484](484.md) | Feature request: add API for 2 step group writting | 2024-02-29 | Recovered | |
 | [488](488.md) | [BUG]: Enum Serialization | 2024-03-16 | Recovered | 6.2.0 (verified) |
 | [507](507.md) | Feature requst: extend DataColumn API to read column values directly into provided Span/Memory/Array | 2024-05-02 | Partially recovered | 6.0.0 |
@@ -34,7 +34,7 @@ Issues from the deleted GitHub repository aloneguid/parquet-dotnet, recovered fr
 | [545](545.md) | Support `ParquetTimestampResolution.Microseconds` for Unity (.Net Standard 2.1) | 2024-09-01 | Recovered | Won't do: .NET Standard isn't supported |
 | [548](548.md) | [BUG]:  | 2024-09-10 | Recovered | 5.0.0 |
 | [552](552.md) | [BUG]: Possible multiple enumeration while serializing | 2024-09-13 | Recovered | 6.2.1 |
-| [557](557.md) | [BUG]: breaking change: class serialization: F# records with mutable fields are duped with @ suffix | 2024-10-01 | Recovered | |
+| [557](557.md) | [BUG]: breaking change: class serialization: F# records with mutable fields are duped with @ suffix | 2024-10-01 | Recovered | 6.2.1 |
 | [563](563.md) | [BUG]: Parquet compression is not working inside a Linux container in Docker Desktop | 2024-10-09 | Recovered | 5.0.1 |
 | [570](570.md) | No streaming support, no predicate support, everything is loaded in memory | 2024-11-12 | Recovered | |
 | [571](571.md) | Reintegrate "Support for Roslyn nullable annotations" | 2024-11-13 | Recovered | |
@@ -82,11 +82,11 @@ Issues from the deleted GitHub repository aloneguid/parquet-dotnet, recovered fr
 | [767](767.md) | DATE logical type incorrectly mapped to DateTime instead of DateOnly | 2026-07-12 | Not recovered | Won't do: use `ParquetOptions.UseDateOnlyTypeForDates` |
 | [769](769.md) | [BUG]: Wrong stats for Timestamp micros | 2026-07-15 | Not recovered | 6.2.0 |
 | [771](771.md) | [BUG]: TreatByteArrayAsString being ignored in specific case. | 2026-07-19 | Not recovered | Can't do: incomplete information |
-| [772](772.md) | [Feature request] Allow definitionLevels / nullablity to be user provided | 2026-07-20 | Not recovered | |
+| [772](772.md) | [Feature request] Allow definitionLevels / nullablity to be user provided | 2026-07-20 | Not recovered | 6.0.0 (`WriteAllPartsAsync` and `ReadRawAsync` take definition levels) |
 | [773](773.md) | Code examples in README.md do not compile | 2026-07-21 | Not recovered | n/a: docs moved out in 6.1.0 |
 | [775](775.md) | [BUG]: There is no public API to read string values from a list column directly and no example | 2026-07-29 | Not recovered | Can't do: incomplete information |
 | [778](778.md) | [BUG]: element type System.DateTime is not supported in DELTA_BINARY_PACKED | 2026-08-05 | Not recovered | 6.2.0 |
-| [793](793.md) | Change Deserialization to use Activator.CreateInstance | 2026-09-18 | Not recovered | |
+| [793](793.md) | Change Deserialization to use Activator.CreateInstance | 2026-09-18 | Not recovered | Can't do: incomplete information |
 | [794](794.md) | Add WriteAllPartsAsync() Overload to accept Custom Metadata | 2026-09-22 | Not recovered | 6.2.1 |
 | [796](796.md) | [BUG]: TimeSpan/TimeOnly output not compatible with AWS Athena | 2026-09-28 | Not recovered | 6.2.0 (likely) |
 | [797](797.md) | Read Performance & Allocations Regressed For Strings in V6 vs. V5 | 2026-10-09 | Not recovered | 6.2.1 |
