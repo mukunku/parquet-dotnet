@@ -1,12 +1,17 @@
 <Solution>
   <Folder Name="/scripts/">
-    <File Path="../scripts/thriftgen.ps1" />
+    <File Path="../scripts/thriftgen.cs" />
+    <File Path="../scripts/thriftxml.ps1" />
+  </Folder>
+  <Folder Name="/scripts/gen-xml/">
+    <File Path="../scripts/gen-xml/parquet.xml" />
   </Folder>
   <Folder Name="/Solution Items/">
     <File Path="../.editorconfig" />
     <File Path="../docs/README.md" />
     <File Path="../docs/release-notes.md" />
   </Folder>
+  <Folder Name="/Solution Items/.github/" />
   <Folder Name="/Solution Items/.github/workflows/">
     <File Path="../.github/workflows/build.yml" />
   </Folder>
