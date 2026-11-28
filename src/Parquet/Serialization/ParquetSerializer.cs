@@ -198,7 +198,7 @@ public static class ParquetSerializer {
     /// <summary>
     /// Deserialize
     /// </summary>
-    /// <typeparam name="T"></typeparam>
+    /// <typeparam name="T">A class or record with a parameterless constructor. Structs are not supported.</typeparam>
     /// <param name="source"></param>
     /// <param name="options"></param>
     /// <param name="rowGroupIndex">When specified, only reads specified row group.</param>
@@ -236,7 +236,7 @@ public static class ParquetSerializer {
     /// <summary>
     /// Deserialize from local file.
     /// </summary>
-    /// <typeparam name="T"></typeparam>
+    /// <typeparam name="T">A class or record with a parameterless constructor. Structs are not supported.</typeparam>
     /// <param name="filePath">File path</param>
     /// <param name="options">Options</param>
     /// <param name="rowGroupIndex">When specified, only reads specified row group.</param>

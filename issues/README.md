@@ -13,7 +13,7 @@ Issues from the deleted GitHub repository aloneguid/parquet-dotnet, recovered fr
 
 | # | Title | Created | Status | Fixed in |
 |---:|---|---|---|---|
-| [302](302.md) | Enum serialization | 2023-04-18 | Partially recovered | |
+| [302](302.md) | Enum serialization | 2023-04-18 | Partially recovered | 4.24.0 |
 | [367](367.md) | DataColumn sliced buffers | 2023-07-08 | Recovered | 6.0.0 |
 | [376](376.md) | Deserialize parquet file to JSON | 2023-08-02 | Recovered | 4.16.0 |
 | [393](393.md) | [BUG]: ArgumentOutOfRangeException thrown when trying to write column (interop type narrowing) | 2023-09-03 | Recovered | 5.5.0 |
@@ -22,7 +22,7 @@ Issues from the deleted GitHub repository aloneguid/parquet-dotnet, recovered fr
 | [456](456.md) | [BUG]: Unable to deserialize class with Array | 2024-01-15 | Recovered | 4.22.1 |
 | [474](474.md) | support for object datatype | 2024-02-08 | Recovered | |
 | [484](484.md) | Feature request: add API for 2 step group writting | 2024-02-29 | Recovered | |
-| [488](488.md) | [BUG]: Enum Serialization | 2024-03-16 | Recovered | |
+| [488](488.md) | [BUG]: Enum Serialization | 2024-03-16 | Recovered | 6.2.0 (verified) |
 | [507](507.md) | Feature requst: extend DataColumn API to read column values directly into provided Span/Memory/Array | 2024-05-02 | Partially recovered | 6.0.0 |
 | [513](513.md) | Serialization of interface typed members | 2024-05-30 | Recovered | 4.24.0 |
 | [525](525.md) | [BUG]: Floor does not handle Dictionary<string, DateTime> | 2024-07-01 | Recovered | Closed: Floor is not part of this fork |
@@ -71,7 +71,7 @@ Issues from the deleted GitHub repository aloneguid/parquet-dotnet, recovered fr
 | [640](640.md) | Possibly faulty field skipping for thrift structs during reading | 2025-08-15 | Recovered | 6.2.0 |
 | [642](642.md) | DELTA_BINARY_PACKED on DateTime | 2025-08-31 | Recovered | |
 | [643](643.md) | Inconsistent results when encoding Boolean values | 2025-09-05 | Partially recovered | 5.4.0 |
-| [648](648.md) | [BUG]: Anything other than a `class` cannot be desrialsed | 2025-09-18 | Recovered | |
+| [648](648.md) | [BUG]: Anything other than a `class` cannot be desrialsed | 2025-09-18 | Recovered | 6.2.1 (records work, structs are rejected at compile time and documented) |
 | [666](666.md) | [BUG]: Unhandled exception: System.InvalidOperationException: Not all columns were written. | 2025-10-29 | Partially recovered | 5.4.0 |
 | [721](721.md) | [BUG]: ParquetSerializer.DeserializeAllAsync on file with no rows throws InvalidOperationException | 2026-03-25 | Not recovered | 6.0.0 |
 | [723](723.md) | ThriftCompactProtocolReader.SkipField crashes on corrupted footer from interrupted append | 2026-03-26 | Not recovered | 6.2.0 (likely) |

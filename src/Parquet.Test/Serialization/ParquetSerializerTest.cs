@@ -949,6 +949,29 @@ public class ParquetSerializerTest : TestBase {
         }
     }
 
+    public record EventRecord {
+        public int Id { get; set; }
+        public string? Name { get; set; }
+        public DateTime? When { get; set; }
+    }
+
+    /// <summary>
+    /// Records deserialize like classes (issue #648, only plain classes used to be populated). Structs and record
+    /// structs are rejected at compile time by the class constraint, instead of coming back empty.
+    /// </summary>
+    [Fact]
+    public async Task Record_round_trip() {
+        var data = new List<EventRecord> {
+            new() { Id = 1, Name = "a", When = new DateTime(2024, 5, 17, 0, 0, 0, DateTimeKind.Utc) },
+            new() { Id = 2, Name = null, When = null },
+        };
+        using var ms = new MemoryStream();
+        await ParquetSerializer.SerializeAsync(data, ms);
+
+        ms.Position = 0;
+        Assert.Equal(data, (await ParquetSerializer.DeserializeAsync<EventRecord>(ms)).Data);   // record value equality
+    }
+
     class StringRecord {
         public string? Name { get; set; }
     }
