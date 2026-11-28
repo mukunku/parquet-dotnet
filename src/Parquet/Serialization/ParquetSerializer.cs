@@ -366,7 +366,17 @@ public static class ParquetSerializer {
         await DeserializeRowGroupAsync(rg, reader.Schema, asm, result, options, progress, cancellationToken);
     }
 
-    private static DataField? MakeForReading(ParquetSchema fileSchema, DataField assemblerField, ParquetOptions? options) {
+    /// <param name="fileSchema">Schema of the file being read.</param>
+    /// <param name="classSchema">Schema of the class being deserialized into.</param>
+    /// <param name="assemblerField">Class schema's field to read.</param>
+    /// <param name="options">Reading options.</param>
+    /// <param name="definitionLevelMap">
+    /// Set when the class is more nullable than the file: maps the file's definition levels to the class's, see
+    /// <see cref="DefinitionLevelMap"/>.
+    /// </param>
+    private static DataField? MakeForReading(ParquetSchema fileSchema, ParquetSchema classSchema, DataField assemblerField,
+        ParquetOptions? options, out int[]? definitionLevelMap) {
+        definitionLevelMap = null;
         DataField? fileField;
 
         if(options != null && options.PropertyNameCaseInsensitive) {
@@ -381,11 +391,14 @@ public static class ParquetSerializer {
             return null;
 
         // validate "absolute must" in schema compatibility
-        if(fileField.MaxDefinitionLevel != assemblerField.MaxDefinitionLevel)
-            throw new InvalidDataException($"class definition level ({assemblerField.MaxDefinitionLevel}) does not match file's definition level ({fileField.MaxDefinitionLevel}) in field '{assemblerField.Path}'. This usually means nullability in class definiton is incompatible.");
-
         if(fileField.MaxRepetitionLevel != assemblerField.MaxRepetitionLevel)
             throw new InvalidDataException($"class repetition level ({assemblerField.MaxRepetitionLevel}) does not match file's repetition level ({fileField.MaxRepetitionLevel}) in field '{assemblerField.Path}'. This usually means collection in class definition is incompatible.");
+
+        // a class that is more nullable than the file (e.g. a string property for a required column) can still read it
+        if(fileField.MaxDefinitionLevel != assemblerField.MaxDefinitionLevel) {
+            definitionLevelMap = DefinitionLevelMap.Create(fileSchema, fileField, classSchema, assemblerField)
+                ?? throw new InvalidDataException($"class definition level ({assemblerField.MaxDefinitionLevel}) does not match file's definition level ({fileField.MaxDefinitionLevel}) in field '{assemblerField.Path}'. This usually means nullability in class definiton is incompatible.");
+        }
 
         if(fileField.ClrType != assemblerField.ClrType) {
 
@@ -408,6 +421,10 @@ public static class ParquetSerializer {
         // make final result
         DataField r = (DataField)assemblerField.Clone();
         r.Path = fileField.Path;
+        if(definitionLevelMap != null) {
+            // read the levels as they are in the file, they are mapped to the class's after reading
+            r.SetMaxDefinitionLevel(fileField.MaxDefinitionLevel);
+        }
 
         return r;
     }
@@ -435,7 +452,7 @@ public static class ParquetSerializer {
 
             cancellationToken.ThrowIfCancellationRequested();
 
-            DataField? readerField = MakeForReading(schema, fasm.Field, options);
+            DataField? readerField = MakeForReading(schema, fasm.Schema, fasm.Field, options, out int[]? definitionLevelMap);
 
             // skips column deserialization if it doesn't exist in file's schema
             if(readerField == null)
@@ -452,6 +469,9 @@ public static class ParquetSerializer {
                 progress?.DataFieldReadFinished?.Invoke(fasm.Field, ex);
                 throw new InvalidDataException($"failed to read column '{fasm.Field.Path}'", ex);
             }
+
+            if(definitionLevelMap != null)
+                rawColumnDataOfT.MapDefinitionLevels(definitionLevelMap);
 
             try {
                 fasm.Assemble(resultsAlreadyAllocated ? result : result.Skip(prevRowCount), rawColumnDataOfT);

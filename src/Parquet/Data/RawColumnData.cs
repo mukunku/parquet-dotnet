@@ -12,7 +12,7 @@ namespace Parquet.Data;
 /// </summary>
 public abstract class RawColumnData : IDisposable {
 
-    private readonly IMemoryOwner<int>? _definitionLevels;
+    private IMemoryOwner<int>? _definitionLevels;
     private readonly IMemoryOwner<int>? _repetitionLevels;
 
     /// <summary>
@@ -43,6 +43,28 @@ public abstract class RawColumnData : IDisposable {
     }
 
     internal ReadOnlyMemory<int>? DefinitionLevelsMemoryOrNull => _definitionLevels?.Memory;
+
+    /// <summary>
+    /// Number of entries (values and nulls) in the column, used to create definition levels when there are none.
+    /// </summary>
+    internal virtual int EntryCount => _definitionLevels?.Memory.Length ?? 0;
+
+    /// <summary>
+    /// Replaces every definition level <c>d</c> with <c>map[d]</c>. A column without definition levels (required in the
+    /// file) gets them, all at <c>map[0]</c>. See <see cref="Serialization.Dremel.DefinitionLevelMap"/>.
+    /// </summary>
+    internal void MapDefinitionLevels(int[] map) {
+        if(_definitionLevels == null) {
+            var levels = CommunityToolkit.HighPerformance.Buffers.MemoryOwner<int>.Allocate(EntryCount);
+            levels.Span.Fill(map[0]);
+            _definitionLevels = levels;
+            return;
+        }
+
+        Span<int> span = _definitionLevels.Memory.Span;
+        for(int i = 0; i < span.Length; i++)
+            span[i] = map[span[i]];
+    }
 
     /// <summary>
     /// Repetition levels, if they exist. Otherwise, <see cref="InvalidOperationException"/> is thrown.
@@ -115,6 +137,9 @@ public class RawColumnData<T> : RawColumnData where T : struct {
     }
 
     internal ReadOnlyMemory<T> ValuesMemory => _values.Memory;
+
+    // without definition levels every entry has a value
+    internal override int EntryCount => DefinitionLevelsMemoryOrNull?.Length ?? _values.Memory.Length;
 
     internal List<string> ValuesAsStrings {
         get {

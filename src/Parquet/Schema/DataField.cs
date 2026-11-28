@@ -165,6 +165,12 @@ public class DataField : Field, ICloneable {
         IsAttachedToSchema = true;
     }
 
+    /// <summary>
+    /// Used by the class deserializer to read a column with the file's definition level when it differs from the
+    /// class's, see <see cref="Serialization.Dremel.DefinitionLevelMap"/>.
+    /// </summary>
+    internal void SetMaxDefinitionLevel(int level) => MaxDefinitionLevel = level;
+
     /// <inheritdoc/>
     public override string ToString() =>
         $"{Path} ({ClrType}{(_isNullable ? "?" : "")}{(_isArray ? "[]" : "")})";

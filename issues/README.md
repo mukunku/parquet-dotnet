@@ -18,7 +18,7 @@ Issues from the deleted GitHub repository aloneguid/parquet-dotnet, recovered fr
 | [376](376.md) | Deserialize parquet file to JSON | 2023-08-02 | Recovered | 4.16.0 |
 | [393](393.md) | [BUG]: ArgumentOutOfRangeException thrown when trying to write column (interop type narrowing) | 2023-09-03 | Recovered | 5.5.0 |
 | [410](410.md) | [BUG]: ParquetSerializer doesn't support different JsonPropertyName and ClrPropertyName on struct fields | 2023-09-27 | Recovered | 4.17.0 |
-| [434](434.md) | Class deserializer should not require ParquetRequired attribute for required strings | 2023-11-21 | Recovered | |
+| [434](434.md) | Class deserializer should not require ParquetRequired attribute for required strings | 2023-11-21 | Recovered | 6.2.1 |
 | [456](456.md) | [BUG]: Unable to deserialize class with Array | 2024-01-15 | Recovered | 4.22.1 |
 | [474](474.md) | support for object datatype | 2024-02-08 | Recovered | |
 | [484](484.md) | Feature request: add API for 2 step group writting | 2024-02-29 | Recovered | |
@@ -29,7 +29,7 @@ Issues from the deleted GitHub repository aloneguid/parquet-dotnet, recovered fr
 | [531](531.md) | Support Dictionary encoding for more types. | 2024-07-09 | Recovered | 4.25.0 |
 | [532](532.md) | Support RLE encoding in data pages for bools | 2024-07-16 | Recovered | |
 | [533](533.md) | [BUG]: Incorrect data type for TimeSpan | 2024-07-19 | Recovered | 6.2.1 (clear error, Parquet has no duration type) |
-| [535](535.md) | [BUG]: non null string fails with InvalidDataException and is wrongly flagged as nullable | 2024-07-22 | Recovered | |
+| [535](535.md) | [BUG]: non null string fails with InvalidDataException and is wrongly flagged as nullable | 2024-07-22 | Recovered | 6.2.1 |
 | [544](544.md) | [BUG]: "don't know how to skip type Set" error | 2024-08-26 | Recovered | 6.2.0 |
 | [545](545.md) | Support `ParquetTimestampResolution.Microseconds` for Unity (.Net Standard 2.1) | 2024-09-01 | Recovered | Won't do: .NET Standard isn't supported |
 | [548](548.md) | [BUG]:  | 2024-09-10 | Recovered | 5.0.0 |
@@ -44,7 +44,7 @@ Issues from the deleted GitHub repository aloneguid/parquet-dotnet, recovered fr
 | [582](582.md) | [BUG]: Handle nested struct serialization | 2024-12-21 | Recovered | 5.4.0 |
 | [583](583.md) | [BUG]: Can't Read Parquet Files Created with parquet-mr 1.14.0+ | 2024-12-24 | Recovered | 5.1.0 |
 | [584](584.md) | [BUG]:  | 2025-01-03 | Recovered | Can't do: incomplete information |
-| [586](586.md) | Untyped serializer and complex types (class or struct) | 2025-01-09 | Recovered | |
+| [586](586.md) | Untyped serializer and complex types (class or struct) | 2025-01-09 | Recovered | Works in 6.x: declare structs with `StructField` |
 | [588](588.md) | Feature Request: Full Nanosecond precision support | 2025-01-13 | Recovered | |
 | [589](589.md) | DataFrame WriteAsync always creates nullable data types in schema | 2025-01-14 | Recovered | |
 | [590](590.md) | Is there a way to create a reader without a seekable stream? | 2025-01-21 | Recovered | Won't do: Parquet requires a seekable stream |
@@ -55,7 +55,7 @@ Issues from the deleted GitHub repository aloneguid/parquet-dotnet, recovered fr
 | [608](608.md) | Standardize the usage of "serialize" over "serialise" | 2025-04-03 | Recovered | 6.2.0 |
 | [609](609.md) | [BUG]: Floor - If first column is a boolean it is only partially rendered | 2025-04-07 | Recovered | Closed: Floor is not part of this fork |
 | [612](612.md) | [BUG]: Serialising a list of lists fails | 2025-04-17 | Recovered | 5.4.0 |
-| [613](613.md) | Required struct and DL miss match | 2025-04-30 | Recovered | |
+| [613](613.md) | Required struct and DL miss match | 2025-04-30 | Recovered | 6.2.1 |
 | [614](614.md) | How can I declare that a column is sorted ? | 2025-05-14 | Recovered | 6.2.1 |
 | [618](618.md) | Support an option to have required reference types | 2025-06-05 | Not recovered | |
 | [621](621.md) | clarification of "zero dependencies" | 2025-06-16 | Recovered | Won't do: outdated |

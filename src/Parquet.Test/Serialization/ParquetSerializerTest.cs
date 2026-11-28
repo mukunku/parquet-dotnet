@@ -1027,6 +1027,59 @@ public class ParquetSerializerTest : TestBase {
         }
     }
 
+    class RequiredColumnsEntry {
+        public string? name { get; set; }
+        public string? note { get; set; }
+    }
+
+    class RequiredColumnsPoco {
+        public long id { get; set; }
+        public string value { get; set; } = "";
+        public RequiredColumnsEntry entry { get; set; } = new();
+        public List<string>? tags { get; set; }
+        public List<int?>? nums { get; set; }
+    }
+
+    /// <summary>
+    /// Required columns in a file can be read into class properties the serializer treats as nullable (strings,
+    /// classes, lists), without [ParquetRequired]. Written by pyarrow 23.0.1 with every column required:
+    ///   id: int64, value: string, entry: struct&lt;name: string (required), note: string (optional)&gt;,
+    ///   tags: list&lt;string (required)&gt;, nums: list&lt;int32 (optional)&gt;
+    /// Used to fail with "class definition level (1) does not match file's definition level (0)" (issues #434, #535, #613).
+    /// </summary>
+    [Fact]
+    public async Task Required_columns_read_into_nullable_properties() {
+        using Stream s = OpenTestFile("special/required_columns_pyarrow.parquet");
+        IList<RequiredColumnsPoco> rows = (await ParquetSerializer.DeserializeAsync<RequiredColumnsPoco>(s)).Data;
+
+        Assert.Equal(2, rows.Count);
+        Assert.Equal((1L, "a", "n1", (string?)null), (rows[0].id, rows[0].value, rows[0].entry.name, rows[0].entry.note));
+        Assert.Equal((2L, "b", "n2", "x"), (rows[1].id, rows[1].value, rows[1].entry.name, rows[1].entry.note));
+        Assert.Equal(["t1", "t2"], rows[0].tags);
+        Assert.Empty(rows[1].tags!);
+        Assert.Equal([1, null], rows[0].nums);
+        Assert.Equal([2], rows[1].nums);
+    }
+
+    class StrictPoco {
+        [ParquetRequired]
+        public string Value { get; set; } = "";
+    }
+
+    /// <summary>
+    /// The other way round is still an error: an optional column can hold nulls a required property can't.
+    /// </summary>
+    [Fact]
+    public async Task Optional_column_into_required_property_throws() {
+        var schema = new ParquetSchema(new DataField<string>("Value"));   // optional string column
+        using var ms = new MemoryStream();
+        await ParquetSerializer.SerializeUntypedAsync(new List<IDictionary<string, object?>> { new Dictionary<string, object?> { ["Value"] = "v" } }, schema, ms);
+
+        ms.Position = 0;
+        InvalidDataException ex = await Assert.ThrowsAsync<InvalidDataException>(() => ParquetSerializer.DeserializeAsync<StrictPoco>(ms));
+        Assert.Contains("class definition level (0) does not match file's definition level (1)", ex.Message);
+    }
+
     class WithTimeSpan {
         public int Id { get; set; }
         public TimeSpan Duration { get; set; }
