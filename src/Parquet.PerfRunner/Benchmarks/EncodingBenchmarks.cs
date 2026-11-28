@@ -53,17 +53,16 @@ public class EncodingBenchmarks : BenchmarkBase {
     }
 
     //[Benchmark]
-    //public void DecodeByteStreamSplit5() {
-    //    ByteStreamSplitEncoder.DecodeByteStreamSplit5(_byteStreamSplitEncoded.Memory.Span, _byteStreamSplitDecoded.Memory.Span);
-    //}
-
-    //[Benchmark]
     public void DecodeByteStreamSplit() {
+        if(_byteStreamSplitEncoded == null || _byteStreamSplitDecoded == null) throw new InvalidOperationException();
+
         ByteStreamSplitEncoder.DecodeOnCpu(_byteStreamSplitEncoded.Memory.Span, _byteStreamSplitDecoded.Memory.Span);
     }
 
     //[Benchmark]
     public void DecodeByteStreamSplitHwx() {
+        if(_byteStreamSplitEncoded == null || _byteStreamSplitDecoded == null) throw new InvalidOperationException();
+
         ByteStreamSplitEncoder.DecodeHwx(_byteStreamSplitEncoded.Memory.Span, _byteStreamSplitDecoded.Memory.Span);
     }
 

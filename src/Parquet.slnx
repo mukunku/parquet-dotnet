@@ -1,10 +1,8 @@
 <Solution>
   <Folder Name="/scripts/">
+    <File Path="../scripts/benchmark-compare.py" />
     <File Path="../scripts/thriftgen.cs" />
     <File Path="../scripts/thriftxml.ps1" />
-  </Folder>
-  <Folder Name="/scripts/gen-xml/">
-    <File Path="../scripts/gen-xml/parquet.xml" />
   </Folder>
   <Folder Name="/Solution Items/">
     <File Path="../.editorconfig" />

@@ -800,9 +800,15 @@ public class ParquetReaderOnTestFilesTest : TestBase {
         }, values);
     }
 
-    [Fact]
-    public async Task PyArrow22Async() {
-        await using Stream s = OpenTestFile("special/pyarrow_v22.parquet");
+    /// <summary>
+    /// The same DATE and TIME(MICROS) columns written by pyarrow 21 and 22 (#719). pyarrow 22 no longer writes the
+    /// legacy converted types next to the logical types, so the logical types must take priority.
+    /// </summary>
+    [Theory]
+    [InlineData("special/pyarrow_v21.parquet")]
+    [InlineData("special/pyarrow_v22.parquet")]
+    public async Task PyArrow21And22Async(string fileName) {
+        await using Stream s = OpenTestFile(fileName);
         await using ParquetReader r = await ParquetReader.CreateAsync(s);
 
         using ParquetRowGroupReader groupReader = r.OpenRowGroupReader(0);

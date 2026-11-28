@@ -118,7 +118,7 @@ public class ParquetWriterTest : TestBase {
     public async Task Write_read_nullable_byte_Array() {
         var schema = new ParquetSchema(new DataField("Thing", typeof(byte[])));
         using var ms = new MemoryStream();
-        byte[][] input = [[1, 2], null, [5, 6]];
+        byte[]?[] input = [[1, 2], null, [5, 6]];
 
         // write
         DataField col = schema.DataFields[0];
