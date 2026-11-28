@@ -1000,6 +1000,57 @@ public class ParquetSerializerTest : TestBase {
     }
 
 
+    /// <summary>
+    /// The input is enumerated once, with or without a row group size. Without one it used to be enumerated once per
+    /// column, re-running lazy sources such as database queries (issue #552).
+    /// </summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData(2)]
+    public async Task Serialize_enumerates_input_once(int? rowGroupSize) {
+        int enumerations = 0;
+        IEnumerable<Record> Rows() {
+            enumerations++;
+            for(int i = 0; i < 5; i++)
+                yield return new Record { Timestamp = DateTime.UtcNow, EventName = $"e{i}", MeterValue = i };
+        }
+
+        using var ms = new MemoryStream();
+        await ParquetSerializer.SerializeAsync(Rows(), ms, new ParquetOptions { RowGroupSize = rowGroupSize });
+        Assert.Equal(1, enumerations);
+
+        ms.Position = 0;
+        IList<Record> read = (await ParquetSerializer.DeserializeAsync<Record>(ms)).Data;
+        Assert.Equal(new[] { "e0", "e1", "e2", "e3", "e4" }, read.Select(r => r.EventName));
+    }
+
+    class IdRecord {
+        public int Id { get; set; }
+    }
+
+    /// <summary>
+    /// Without a row group size, rows are written in row groups of <see cref="ParquetOptions.DefaultRowGroupSize"/>,
+    /// as documented. Everything used to go into a single row group, holding all rows in memory at once.
+    /// </summary>
+    [Fact]
+    public async Task Serialize_uses_default_row_group_size() {
+        int count = ParquetOptions.DefaultRowGroupSize + 1;
+        using var ms = new MemoryStream();
+        await ParquetSerializer.SerializeAsync(Enumerable.Range(0, count).Select(i => new IdRecord { Id = i }), ms);
+
+        ms.Position = 0;
+        await using(ParquetReader reader = await ParquetReader.CreateAsync(ms, leaveStreamOpen: true)) {
+            Assert.Equal(2, reader.RowGroupCount);
+            Assert.Equal(ParquetOptions.DefaultRowGroupSize, reader.OpenRowGroupReader(0).RowCount);
+            Assert.Equal(1, reader.OpenRowGroupReader(1).RowCount);
+        }
+
+        ms.Position = 0;
+        IList<IdRecord> read = (await ParquetSerializer.DeserializeAsync<IdRecord>(ms)).Data;
+        Assert.Equal(count, read.Count);
+        Assert.Equal(count - 1, read[^1].Id);
+    }
+
     [Fact]
     public async Task Specify_row_group_size_too_small() {
         var data = Enumerable.Range(0, 100).Select(i => new Record {

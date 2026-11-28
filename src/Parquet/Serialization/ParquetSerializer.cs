@@ -108,16 +108,10 @@ public static class ParquetSerializer {
             append, cancellationToken)) {
             if(customMetadata != null) writer.CustomMetadata = customMetadata;
 
-            if(options?.RowGroupSize != null) {
-                int rgs = options.RowGroupSize.Value;
-                if(rgs < 1)
-                    throw new InvalidOperationException($"row group size must be a positive number, but passed {rgs}");
-                foreach(T[] chunk in objectInstances.Chunk(rgs)) {
-                    await SerializeRowGroupAsync<T>(writer, striper, chunk, cancellationToken);
-                    cancellationToken.ThrowIfCancellationRequested();
-                }
-            } else {
-                await SerializeRowGroupAsync<T>(writer, striper, objectInstances, cancellationToken);
+            // Chunk by row group size to help manage memory utilization
+            foreach(T[] chunk in objectInstances.Chunk(GetRowGroupSize(options))) {
+                await SerializeRowGroupAsync<T>(writer, striper, chunk, cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
             }
         }
 
@@ -156,17 +150,22 @@ public static class ParquetSerializer {
 
             if(customMetadata != null) writer.CustomMetadata = customMetadata;
 
-            if(options?.RowGroupSize != null) {
-                int rgs = options.RowGroupSize.Value;
-                if(rgs < 1)
-                    throw new InvalidOperationException($"row group size must be a positive number, but passed {rgs}");
-                foreach(IDictionary<string, object?>[] chunk in data.Chunk(rgs)) {
-                    await SerializeRowGroupAsync(writer, striper, schema, chunk, cancellationToken);
-                }
-            } else {
-                await SerializeRowGroupAsync(writer, striper, schema, data, cancellationToken);
+            // Chunk by row group size to help manage memory utilization
+            foreach(IDictionary<string, object?>[] chunk in data.Chunk(GetRowGroupSize(options))) {
+                await SerializeRowGroupAsync(writer, striper, schema, chunk, cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
             }
         }
+    }
+
+    /// <summary>
+    /// <see cref="ParquetOptions.RowGroupSize"/>, or <see cref="ParquetOptions.DefaultRowGroupSize"/> when not set.
+    /// </summary>
+    private static int GetRowGroupSize(ParquetOptions? options) {
+        int rgs = options?.RowGroupSize ?? ParquetOptions.DefaultRowGroupSize;
+        if(rgs < 1)
+            throw new InvalidOperationException($"row group size must be a positive number, but passed {rgs}");
+        return rgs;
     }
 
     /// <summary>

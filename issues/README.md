@@ -33,7 +33,7 @@ Issues from the deleted GitHub repository aloneguid/parquet-dotnet, recovered fr
 | [544](544.md) | [BUG]: "don't know how to skip type Set" error | 2024-08-26 | Recovered | 6.2.0 |
 | [545](545.md) | Support `ParquetTimestampResolution.Microseconds` for Unity (.Net Standard 2.1) | 2024-09-01 | Recovered | |
 | [548](548.md) | [BUG]:  | 2024-09-10 | Recovered | 5.0.0 |
-| [552](552.md) | [BUG]: Possible multiple enumeration while serializing | 2024-09-13 | Recovered | |
+| [552](552.md) | [BUG]: Possible multiple enumeration while serializing | 2024-09-13 | Recovered | 6.2.1 |
 | [557](557.md) | [BUG]: breaking change: class serialization: F# records with mutable fields are duped with @ suffix | 2024-10-01 | Recovered | |
 | [563](563.md) | [BUG]: Parquet compression is not working inside a Linux container in Docker Desktop | 2024-10-09 | Recovered | 5.0.1 |
 | [570](570.md) | No streaming support, no predicate support, everything is loaded in memory | 2024-11-12 | Recovered | |
