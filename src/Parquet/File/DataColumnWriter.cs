@@ -54,6 +54,11 @@ class DataColumnWriter {
             cancellationToken);
         chunk.MetaData.Encodings = metrics.GetUsedEncodings();
 
+        // readers that jump to pages through the offset index find the dictionary by its own offset
+        chunk.MetaData.DictionaryPageOffset = metrics.DictionaryPageOffset;
+        chunk.MetaData.DataPageOffset = metrics.OffsetIndex.PageLocations[0].Offset;
+        _footer.AddOffsetIndex(chunk, metrics.OffsetIndex);
+
         //generate stats for column chunk
         chunk.MetaData.Statistics = wc.Statistics.ToThriftStatistics(_schemaElement);
 
@@ -69,6 +74,8 @@ class DataColumnWriter {
         public long CompressedSize;
         public long UncompressedSize;
         public readonly List<PageHeader> Pages = new();
+        public long? DictionaryPageOffset;
+        public readonly OffsetIndex OffsetIndex = new();
 
         public List<Encoding> GetUsedEncodings() {
             var r = new HashSet<Encoding>();
@@ -89,11 +96,15 @@ class DataColumnWriter {
         }
     }
 
-    private async Task CompressAndWriteAsync(
+    /// <summary>
+    /// Writes the page and returns where it starts in the file and its size including the header.
+    /// </summary>
+    private async Task<(long Offset, int Size)> CompressAndWriteAsync(
         PageHeader ph, MemoryStream uncompressedData,
         ColumnMetrics cs,
         CancellationToken cancellationToken) {
 
+        long offset = _stream.Position;
         int uncompressedLength = (int)uncompressedData.Length;
         using IMemoryOwner<byte> pageData = await Compressor.Instance.CompressAsync(
             _options.CompressionMethod, _options.CompressionLevel, uncompressedData);
@@ -121,6 +132,8 @@ class DataColumnWriter {
 
         cs.CompressedSize += ph.CompressedPageSize;
         cs.UncompressedSize += ph.UncompressedPageSize;
+
+        return (offset, checked((int)(_stream.Position - offset)));
     }
 
     private async Task<ColumnMetrics> WriteAsync<T>(ColumnChunk chunk,
@@ -145,7 +158,7 @@ class DataColumnWriter {
             r.Pages.Add(ph);
             using MemoryStream ms = _rmsMgr.GetStream();
             ParquetPlainEncoder.Encode(wc.Dictionary, ms, tse, wc.Statistics);
-            await CompressAndWriteAsync(ph, ms, r, cancellationToken);
+            (r.DictionaryPageOffset, _) = await CompressAndWriteAsync(ph, ms, r, cancellationToken);
         }
 
         // data pages
@@ -158,7 +171,9 @@ class DataColumnWriter {
             using MemoryStream ms = _rmsMgr.GetStream();
             PageHeader ph = EncodeDataPage(ms, wc, tse, page, singlePage, deltaEncode, byteSplitStreamEncode);
             r.Pages.Add(ph);
-            await CompressAndWriteAsync(ph, ms, r, cancellationToken);
+            (long offset, int size) = await CompressAndWriteAsync(ph, ms, r, cancellationToken);
+            r.OffsetIndex.PageLocations.Add(new PageLocation {
+                Offset = offset, CompressedPageSize = size, FirstRowIndex = page.FirstRow });
         }
 
         // with one page the encoders computed the chunk's min/max, with several each only saw its own page
@@ -171,9 +186,10 @@ class DataColumnWriter {
 
     /// <summary>
     /// A data page's part of the column chunk: entries are levels (rows, nulls and list elements), values are the
-    /// defined entries, which are the only ones with a value.
+    /// defined entries, which are the only ones with a value. <see cref="FirstRow"/> is the index of the page's first row
+    /// in the row group.
     /// </summary>
-    readonly record struct PageSlice(int EntryStart, int EntryCount, int ValueStart, int ValueCount);
+    readonly record struct PageSlice(int EntryStart, int EntryCount, int ValueStart, int ValueCount, int FirstRow);
 
     /// <summary>
     /// Splits the column chunk into pages of about <see cref="ParquetOptions.DataPageSize"/> bytes of PLAIN encoded
@@ -201,14 +217,15 @@ class DataColumnWriter {
         int rowLimit = _options.DataPageRowCountLimit;
 
         var pages = new List<PageSlice>();
-        int entryStart = 0, valueStart = 0, value = 0, rows = 0;
+        int entryStart = 0, valueStart = 0, value = 0, rows = 0, firstRow = 0;
         long bits = 0;
         for(int i = 0; i < entryCount; i++) {
             bool rowStart = rls.IsEmpty || rls[i] == 0;
             if(rowStart && i > entryStart && (bits >= targetBits || rows >= rowLimit)) {
-                pages.Add(new PageSlice(entryStart, i - entryStart, valueStart, value - valueStart));
+                pages.Add(new PageSlice(entryStart, i - entryStart, valueStart, value - valueStart, firstRow));
                 entryStart = i;
                 valueStart = value;
+                firstRow += rows;
                 rows = 0;
                 bits = 0;
             }
@@ -230,7 +247,7 @@ class DataColumnWriter {
         }
 
         // the last page, which is also the only page of an empty chunk, as before pages were split
-        pages.Add(new PageSlice(entryStart, entryCount - entryStart, valueStart, value - valueStart));
+        pages.Add(new PageSlice(entryStart, entryCount - entryStart, valueStart, value - valueStart, firstRow));
 
         if(value != wc.Values.Length)
             throw new InvalidOperationException(

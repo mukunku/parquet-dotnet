@@ -80,6 +80,28 @@ class ThriftFooter {
         _fileMeta.NumRows += totalRowCount;
     }
 
+    // offset indexes of the column chunks written since the writer opened, written before the footer
+    private readonly List<(ColumnChunk Chunk, OffsetIndex Index)> _offsetIndexes = new();
+
+    public void AddOffsetIndex(ColumnChunk chunk, OffsetIndex index) => _offsetIndexes.Add((chunk, index));
+
+    /// <summary>
+    /// Writes the offset indexes of the column chunks written so far at the current position, which must be after
+    /// the last row group, and points the column chunks at them. On append, the indexes of the existing row groups
+    /// stay where they are, before the new row groups.
+    /// </summary>
+    public async Task WriteOffsetIndexesAsync(Stream s, CancellationToken cancellationToken = default) {
+        foreach((ColumnChunk chunk, OffsetIndex index) in _offsetIndexes) {
+            using var ms = new MemoryStream();
+            index.Write(new ThriftCompactProtocolWriter(ms));
+            chunk.OffsetIndexOffset = s.Position;
+            chunk.OffsetIndexLength = checked((int)ms.Length);
+            ms.Position = 0;
+            await ms.CopyToAsync(s, cancellationToken);
+        }
+        _offsetIndexes.Clear();
+    }
+
     public async Task<long> WriteAsync(Stream s, CancellationToken cancellationToken = default) {
         using var ms = new MemoryStream();
         _fileMeta.Write(new ThriftCompactProtocolWriter(ms));

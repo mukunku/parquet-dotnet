@@ -151,13 +151,16 @@ public class ParquetRowGroupReader : IDisposable {
     /// non-null entries, and a row of a repeated column has one level entry per element. You have to dispose the result.
     /// </summary>
     /// <remarks>
-    /// Meant for reading a small part of a large row group, like a page of rows in a viewer. Each call reads the
-    /// column's page headers from the start, so to read a whole row group, read each column once with
+    /// Meant for reading a small part of a large row group, like a page of rows in a viewer. Each call finds the
+    /// column's pages again, so to read a whole row group, read each column once with
     /// <c>ReadRawColumnDataAsync(field)</c> instead of in ranges. How much is skipped depends on the file:
     /// <list type="bullet">
-    /// <item>Pages before the range are skipped using their headers, except data page V1 pages of repeated
-    /// columns, which are decompressed to count their rows.</item>
-    /// <item>A file with one page per column chunk, as written by Parquet.Net and DuckDB, is still decoded in full.</item>
+    /// <item>With an offset index, as written by Parquet.Net since 6.4.0, parquet-mr and Spark, the pages holding
+    /// the rows are found from the index, and only those pages are read.</item>
+    /// <item>Without one, pages before the range are skipped using their headers, except data page V1 pages of
+    /// repeated columns, which are decompressed to count their rows.</item>
+    /// <item>A file with one page per column chunk, as written by DuckDB and Parquet.Net before 6.4.0, is still
+    /// decoded in full.</item>
     /// </list>
     /// </remarks>
     public async ValueTask<RawColumnData<T>> ReadRawColumnDataAsync<T>(DataField field, long rowOffset, int rowCount,
