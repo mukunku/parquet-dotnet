@@ -1,3 +1,8 @@
+# 6.4.0
+
+## New
+- `ParquetRowGroupReader.ReadRawColumnDataAsync(field, rowOffset, rowCount)` reads a range of rows of a column and decodes only the pages that hold them, to jump to a part of a large row group, like a page of rows in a viewer, without reading whole columns. It's not meant for reading a whole row group in chunks: each call reads the column's page headers from the start, so read each column once instead. `ReadRawColumnDataBaseAsync` does the same when the type is only known at runtime. ([#570](../issues/570.md))
+
 # 6.3.0
 
 ## New

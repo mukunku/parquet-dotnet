@@ -36,7 +36,7 @@ Issues from the deleted GitHub repository aloneguid/parquet-dotnet, recovered fr
 | [552](552.md) | [BUG]: Possible multiple enumeration while serializing | 2024-09-13 | Recovered | 6.3.0 |
 | [557](557.md) | [BUG]: breaking change: class serialization: F# records with mutable fields are duped with @ suffix | 2024-10-01 | Recovered | 6.3.0 |
 | [563](563.md) | [BUG]: Parquet compression is not working inside a Linux container in Docker Desktop | 2024-10-09 | Recovered | 5.0.1 |
-| [570](570.md) | No streaming support, no predicate support, everything is loaded in memory | 2024-11-12 | Recovered | |
+| [570](570.md) | No streaming support, no predicate support, everything is loaded in memory | 2024-11-12 | Recovered | Partially in 6.4.0: read a row range of a column |
 | [571](571.md) | Reintegrate "Support for Roslyn nullable annotations" | 2024-11-13 | Recovered | |
 | [574](574.md) | [BUG]:  | 2024-11-25 | Recovered | Can't do: incomplete information |
 | [576](576.md) | [BUG]: Only x out of y bytes are available | 2024-12-02 | Recovered | 5.1.0 |
@@ -57,7 +57,7 @@ Issues from the deleted GitHub repository aloneguid/parquet-dotnet, recovered fr
 | [612](612.md) | [BUG]: Serialising a list of lists fails | 2025-04-17 | Recovered | 5.4.0 |
 | [613](613.md) | Required struct and DL miss match | 2025-04-30 | Recovered | 6.3.0 |
 | [614](614.md) | How can I declare that a column is sorted ? | 2025-05-14 | Recovered | 6.3.0 |
-| [618](618.md) | Support an option to have required reference types | 2025-06-05 | Not recovered | |
+| [618](618.md) | Support an option to have required reference types | 2025-06-05 | Not recovered | Potentially fixed in 6.3.0 |
 | [621](621.md) | clarification of "zero dependencies" | 2025-06-16 | Recovered | Won't do: outdated |
 | [623](623.md) | DataPageHeaderV2.IsCompressed is defaulting to false on read even though the spec seems to say it should be true | 2025-06-20 | Recovered | 5.3.0 |
 | [624](624.md) | Ability to specify custom deserialization for a specific type | 2025-06-21 | Recovered | |

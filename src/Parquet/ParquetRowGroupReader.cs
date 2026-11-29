@@ -145,6 +145,58 @@ public class ParquetRowGroupReader : IDisposable {
     }
 
     /// <summary>
+    /// Reads <paramref name="rowCount"/> rows of a column, starting at row <paramref name="rowOffset"/> of this row group,
+    /// and decodes only the pages that hold them. Use it to jump to a part of a large row group without reading whole
+    /// columns. Returns fewer rows if the row group ends first. Like the rest of the raw API, values only hold the
+    /// non-null entries, and a row of a repeated column has one level entry per element. You have to dispose the result.
+    /// </summary>
+    /// <remarks>
+    /// Meant for reading a small part of a large row group, like a page of rows in a viewer. Each call reads the
+    /// column's page headers from the start, so to read a whole row group, read each column once with
+    /// <c>ReadRawColumnDataAsync(field)</c> instead of in ranges. How much is skipped depends on the file:
+    /// <list type="bullet">
+    /// <item>Pages before the range are skipped using their headers, except data page V1 pages of repeated
+    /// columns, which are decompressed to count their rows.</item>
+    /// <item>A file with one page per column chunk, as written by Parquet.Net and DuckDB, is still decoded in full.</item>
+    /// </list>
+    /// </remarks>
+    public async ValueTask<RawColumnData<T>> ReadRawColumnDataAsync<T>(DataField field, long rowOffset, int rowCount,
+        CancellationToken cancellationToken = default)
+        where T : struct {
+
+        if(!field.IsCompatibleWith(typeof(T)))
+            throw new ArgumentException($"Field \"{field.Path}\" ({field.ClrType}) is not compatible with type {typeof(T)}");
+        if(rowOffset < 0 || rowOffset > RowCount)
+            throw new ArgumentOutOfRangeException(nameof(rowOffset), $"row offset {rowOffset} is outside the row group's {RowCount} rows");
+        if(rowCount < 0)
+            throw new ArgumentOutOfRangeException(nameof(rowCount), "row count can't be negative");
+
+        ColumnChunk columnChunk = GetMetadata(field)
+            ?? throw new ParquetException($"'{field.Path}' does not exist in this file");
+        _ = GetColumnMetaData(field);   // throws when the chunk has no metadata
+
+        var columnReader = new DataColumnReader(field, _stream,
+            columnChunk, ReadColumnStatistics(columnChunk), _footer, _options);
+        return await columnReader.ReadRowsAsync<T>(rowOffset, Math.Min(rowCount, RowCount - rowOffset), cancellationToken);
+    }
+
+    /// <summary>
+    /// Same as <see cref="ReadRawColumnDataAsync{T}(DataField, long, int, CancellationToken)"/>, for when the type is
+    /// only known at runtime. The result is a <see cref="RawColumnData{T}"/> of the field's CLR type.
+    /// </summary>
+    public async ValueTask<RawColumnData> ReadRawColumnDataBaseAsync(DataField field, long rowOffset, int rowCount,
+        CancellationToken cancellationToken = default) {
+        MethodInfo method = typeof(ParquetRowGroupReader)
+            .GetMethods(BindingFlags.Instance | BindingFlags.Public)
+            .Single(m => m.Name == nameof(ReadRawColumnDataAsync) && m.GetParameters().Length == 4)
+            .MakeGenericMethod(field.ClrType);
+
+        object? valueTask = method.Invoke(this, [field, rowOffset, rowCount, cancellationToken]);
+        object? result = await (dynamic)valueTask!;
+        return (RawColumnData)result!;
+    }
+
+    /// <summary>
     /// Read strongly typed data column and return as base class of <see cref="RawColumnData{T}"/>. This is useful when
     /// the caller doesn't know the type at compile time. Note that this method will be slightly less efficient than
     /// calling generic version directly, so if the caller does know the type, it's better to call generic version."/>
