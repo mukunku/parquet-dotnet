@@ -265,8 +265,12 @@ public static class ParquetClrSchemaExtensions {
 
             return new StructField(columnName, fields) {
                 ClrPropName = propertyName,
-                // [ParquetRequired] applies to the property's own struct; a list's elements use [ParquetListElementRequired]
-                IsNullable = (baseType.IsNullable() || t.IsSystemNullable()) && (isListElement || member?.IsRequired != true)
+                // [ParquetRequired] applies to the property's own struct; a list's elements use [ParquetListElementRequired].
+                // It is only honoured when serializing: files written before 6.3.0, and most from pyarrow or Spark, have
+                // optional structs, and the property can hold a null anyway. Deserializing keeps the struct optional, so
+                // both read, required ones through DefinitionLevelMap.
+                IsNullable = (baseType.IsNullable() || t.IsSystemNullable())
+                    && (isListElement || forWriting || member?.IsRequired != true)
             };
         }
 

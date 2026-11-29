@@ -356,16 +356,27 @@ public class SchemaReflectorTest : TestBase {
     }
 
     /// <summary>
-    /// [ParquetRequired] makes a class or struct property a required struct. It used to be ignored, so such a property
-    /// was always optional.
+    /// [ParquetRequired] makes a class or struct property a required struct when serializing. It used to be ignored, so
+    /// such a property was always optional.
     /// </summary>
     [Fact]
     public void StructRequired() {
-        ParquetSchema schema = typeof(RequiredStructPoco).GetParquetSchema(true);
+        ParquetSchema schema = typeof(RequiredStructPoco).GetParquetSchema(false);
 
         Assert.False(schema[1].IsNullable);
         Assert.True(schema[2].IsNullable);
         Assert.Equal(1, ((StructField)schema[1]).Children[0].MaxDefinitionLevel);   // only its own nullability
+    }
+
+    /// <summary>
+    /// When deserializing, a [ParquetRequired] class property stays an optional struct, so it can read the optional
+    /// structs of older files as well as required ones.
+    /// </summary>
+    [Fact]
+    public void StructRequired_stays_optional_for_deserializing() {
+        ParquetSchema schema = typeof(RequiredStructPoco).GetParquetSchema(true);
+
+        Assert.True(schema[1].IsNullable);
     }
 
     /// <summary>

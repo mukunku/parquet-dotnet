@@ -1090,6 +1090,43 @@ public class ParquetSerializerTest : TestBase {
         Assert.Equal(new (string?, string?)[] { ("a", null), ("b", "x") }, read.Select(r => (r.Entry.name, r.Entry.note)));
     }
 
+    class OptionalStructPoco {
+        public int Id { get; set; }
+        public RequiredColumnsEntry? Entry { get; set; }
+    }
+
+    class RequiredNullableStructPoco {
+        public int Id { get; set; }
+
+        [ParquetRequired]
+        public RequiredColumnsEntry? Entry { get; set; }
+    }
+
+    /// <summary>
+    /// Files written before 6.3.0 have an optional struct for a [ParquetRequired] class property, because the attribute
+    /// was ignored; pyarrow and Spark write optional structs by default too. Such files still read into the class,
+    /// including null structs, which come back as null.
+    /// </summary>
+    [Fact]
+    public async Task Optional_struct_reads_into_required_struct_property() {
+        var data = new List<OptionalStructPoco> {
+            new() { Id = 1, Entry = new RequiredColumnsEntry { name = "a", note = null } },
+            new() { Id = 2, Entry = null },
+        };
+        using var ms = new MemoryStream();
+        await ParquetSerializer.SerializeAsync(data, ms);
+
+        ms.Position = 0;
+        await using(ParquetReader reader = await ParquetReader.CreateAsync(ms, leaveStreamOpen: true)) {
+            Assert.True(reader.Schema[1].IsNullable);
+        }
+
+        ms.Position = 0;
+        IList<RequiredNullableStructPoco> read = (await ParquetSerializer.DeserializeAsync<RequiredNullableStructPoco>(ms)).Data;
+        Assert.Equal("a", read[0].Entry!.name);
+        Assert.Null(read[1].Entry);
+    }
+
     class StrictPoco {
         [ParquetRequired]
         public string Value { get; set; } = "";
