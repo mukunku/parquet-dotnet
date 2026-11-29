@@ -64,7 +64,6 @@ class FieldAssemblerCompiler<TClass> {
         _df = df;
 
         // expecting non-nullable elements, because definition levels are handled by this algorithm
-        //_dataVar = Expression.Variable(_df.ClrType.MakeArrayType(), "data");
         _dataVar = Expression.Variable(typeof(Span<>).MakeGenericType(_df.ClrType), "data");
         _dataElementVar = Expression.Variable(_df.ClrType, "dataElement");
 
@@ -130,9 +129,7 @@ class FieldAssemblerCompiler<TClass> {
                 _df.MaxDefinitionLevel > 0
                     ? Expression.IfThen(
                         Expression.Equal(_dlVar, Expression.Constant(_df.MaxDefinitionLevel)),
-                        //Expression.Assign(_dataElementVar, Expression.ArrayAccess(_dataVar, Expression.PostIncrementAssign(_dataIdxVar))))
                         Expression.Assign(_dataElementVar, _dataVar.GetSpanElement(_df.ClrType, Expression.PostIncrementAssign(_dataIdxVar))))
-                    //: Expression.Assign(_dataElementVar, Expression.ArrayAccess(_dataVar, Expression.PostIncrementAssign(_dataIdxVar))),
                     : Expression.Assign(_dataElementVar, _dataVar.GetSpanElement(_df.ClrType, Expression.PostIncrementAssign(_dataIdxVar))),
 
                 // get repetition level value: rlVar = dcParam.RepetitionLevels[rlIndexVar];
@@ -219,7 +216,7 @@ class FieldAssemblerCompiler<TClass> {
 
     private IEnumerable<Expression> CollectionAddNewDefaultItem(
         Expression collection, Type collectionType,
-        Expression element, Type elementType) {
+        Expression element, Type elementType, Type? newElementType) {
 
 
         if(collectionType.IsGenericIList()) {
@@ -227,7 +224,7 @@ class FieldAssemblerCompiler<TClass> {
             if(elementType.IsByRefLike) {
                 yield return Expression.Assign(element, Expression.Default(elementType));
             } else {
-                yield return Expression.Assign(element, Expression.New(elementType));
+                yield return Expression.Assign(element, Expression.New(newElementType ?? elementType));
             }
             yield return collection.IListAdd(collectionType, element, elementType);
             yield break;
@@ -241,19 +238,6 @@ class FieldAssemblerCompiler<TClass> {
                 yield return Expression.Assign(element, Expression.New(elementType));
             }
             yield break;
-
-            //if(!collectionType.TryExtractDictionaryType(out Type? keyType, out Type? valueType) || keyType == null || valueType == null) {
-            //    throw new NotSupportedException($"Cannot extract key/value types from dictionary type {collectionType}");
-            //}
-
-            //Type kvType = typeof(ParquetMapElement<,>).MakeGenericType(keyType, valueType);
-            //Type dictType = typeof(IDictionary<,>).MakeGenericType(keyType, valueType);
-            //ConstructorInfo? ctor = kvType.GetConstructor([dictType]);
-            //if(ctor == null) {
-            //    throw new NotSupportedException($"Cannot find constructor for type {kvType} that takes parameter of type {dictType}");
-            //}
-
-            //yield return Expression.Assign(element, Expression.New(ctor, collection));
         }
 
         throw new NotSupportedException();
@@ -277,9 +261,10 @@ class FieldAssemblerCompiler<TClass> {
         throw new NotSupportedException();
     }
 
+    // newElementType: type to create new elements as, when it differs from (derives from) elementType
     private Expression AddOrGetCollectionItem(
         Expression collection, int rlDepth,
-        Type collectionType, Type elementType) {
+        Type collectionType, Type elementType, Type? newElementType = null) {
 
         // realistically this method will be called only for IList<T> and IDictionary<K,V>
 
@@ -297,7 +282,7 @@ class FieldAssemblerCompiler<TClass> {
             Expression.IfThenElse(
                 Expression.LessThanOrEqual(paramDC.CollectionCount(collectionType), paramIdx),
 
-                Expression.Block(CollectionAddNewDefaultItem(paramDC, collectionType, paramResult, elementType)),
+                Expression.Block(CollectionAddNewDefaultItem(paramDC, collectionType, paramResult, elementType, newElementType)),
 
                 Expression.Assign(paramResult, CollectionGetItemByIndex(paramDC, collectionType, elementType, paramIdx))),
 
@@ -311,15 +296,6 @@ class FieldAssemblerCompiler<TClass> {
             return typeof(ParquetMap<,>).MakeGenericType(keyType!, valueType!);
         }
 
-        //// handle IList<IDictionary<K, V>>
-        //if(t.TryExtractIListType(out Type? elementType1)) {
-        //    if(elementType1!.TryExtractDictionaryType(out Type? kType, out Type? vType)) {
-        //        Type dictType = typeof(ParquetMap<,>).MakeGenericType(kType!, vType!);
-        //        elementType = dictType;
-        //        return typeof(List<>).MakeGenericType(dictType);
-        //    }
-        //}
-
         if(t.TryExtractIEnumerableType(out Type? et)) {
             elementType = et!;
         } else {
@@ -327,15 +303,6 @@ class FieldAssemblerCompiler<TClass> {
         }
         return t;
     }
-
-    //private static void ReplaceIDictionaryTypes(Type t, out Type dictionaryType, out Type elementType) {
-    //    if(!t.TryExtractDictionaryType(out Type? keyType, out Type? valueType)) {
-    //        throw new NotSupportedException($"{t} is not a dictionary");
-    //    }
-
-    //    dictionaryType = typeof(ParquetDictionary<,>).MakeGenericType(keyType!, valueType!);
-    //    elementType = typeof(ParquetDictionary<,>.ParquetDictionaryElement).MakeGenericType(keyType!, valueType!);
-    //}
 
     /// <summary>
     /// Levels at which <paramref name="f"/> has a value. For a list of atomics that is the list level: an element
@@ -435,8 +402,8 @@ class FieldAssemblerCompiler<TClass> {
             Expression accessor;
             Expression isNull;
 
-            // is this a key or a value?
-            if(parentField != null && parentField.SchemaType == SchemaType.Map && field.SchemaType == SchemaType.Data) {
+            // is this a key or a value? (also when the value is a struct or a list, not just a single column)
+            if(parentField != null && parentField.SchemaType == SchemaType.Map) {
                 accessor = Expression.Property(rootVar, field.Name);
                 isNull = Expression.Equal(Expression.Convert(accessor, typeof(object)), Expression.Constant(null));
             } else {
@@ -483,7 +450,6 @@ class FieldAssemblerCompiler<TClass> {
 
             if(isGenericDictionary) {
                 // Tell the pipeline we *expect* ParquetDictionary<,>
-                //ReplaceIDictionaryTypes(type, out Type expectedDictType, out _);
                 Type expectedDictType = SanitizeType(type, out _);
 
                 // Treat "null OR wrong runtime type" as uninitialized
@@ -575,11 +541,18 @@ class FieldAssemblerCompiler<TClass> {
                 // Map is also repeated type, but key and value cannot be constructed independently.
                 ParameterExpression collectionElementVar = Expression.Variable(
                     collectionElementType, $"collElement_{nameTag}");
+
+                // a list of maps (e.g. List<Dictionary<K, V>>) creates its dictionaries as the ParquetMap they are
+                // assembled with, which is still a Dictionary; dictionaries standing for structs (untyped) stay as they are
+                Type? newElementType = schemaField is ListField { Item: MapField } && collectionElementType.IsGenericIDictionary()
+                    ? SanitizeType(collectionElementType, out _)
+                    : null;
+
                 leafExpr = Expression.Block(
                     [collectionElementVar],
 
                     Expression.Assign(collectionElementVar,
-                        AddOrGetCollectionItem(currentVar, rlDepth, currentVarType, collectionElementType)),
+                        AddOrGetCollectionItem(currentVar, rlDepth, currentVarType, collectionElementType, newElementType)),
 
                     // keep traversing the tree
                     AssembleRecord(collectionElementVar, collectionElementType,
@@ -697,10 +670,6 @@ class FieldAssemblerCompiler<TClass> {
                     ? TransitionRSM()
                     : Expression.Empty(),
 
-                // only proceed when value if defined (if definition levels are used)
-                //_df.MaxDefinitionLevel > 0
-                //    ? Expression.IfThen(Expression.Equal(_dlVar, Expression.Constant(_df.MaxDefinitionLevel)), body)
-                //    : body,
                 body,
 
 

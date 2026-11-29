@@ -180,8 +180,6 @@ class DataColumnReader {
                 _dataField.MaxRepetitionLevel, rc.RepetitionLevelsToReadInto,
                 ph.DataPageHeaderV2.NumValues, rlLength, out _);
             rc.MarkRepetitionLevels(levelsRead);
-
-            throw new NotImplementedException();
         }
 
         if(_dataField.MaxDefinitionLevel > 0) {
@@ -199,18 +197,16 @@ class DataColumnReader {
             return;
         }
 
-        int dataSize = ph.CompressedPageSize - ph.DataPageHeaderV2.RepetitionLevelsByteLength -
-                       ph.DataPageHeaderV2.DefinitionLevelsByteLength;
-
-        int decompressedSize = ph.UncompressedPageSize - ph.DataPageHeaderV2.RepetitionLevelsByteLength -
-                               ph.DataPageHeaderV2.DefinitionLevelsByteLength;
-
+        // only the values are compressed, and both page sizes include the uncompressed levels in front of them
+        int decompressedSize = ph.UncompressedPageSize - dataUsed;
+        if(decompressedSize < 0)
+            throw new ParquetException($"column '{_dataField.Path}' has a V2 data page whose levels ({dataUsed} bytes) are larger than the page ({ph.UncompressedPageSize} bytes), file is corrupt");
 
         // decompress into rented memory
         using IMemoryOwner<byte> decompressedDataMemory = await Compressor.Instance.Decompress(
             _compressionMethod,
             pageMemory.Memory.Sub(dataUsed, pageMemory.Length - dataUsed),
-            ph.UncompressedPageSize);
+            decompressedSize);
 
         ReadColumn(decompressedDataMemory.Memory.Span,
             ph.DataPageHeaderV2.Encoding,
@@ -255,7 +251,6 @@ class DataColumnReader {
             case Encoding.RLE: { // 3
                     if(_dataField.ClrType == typeof(bool)) {
                         // for boolean values, we need to read into temporary int buffer and convert to booleans.
-                        // todo: we can optimise this by implementing boolean RLE decoder
                         Span<bool> dest = rc.ValuesToReadInto.AsSpan<T, bool>();
 
                         // Booleans are RLE encoded with bit width 1, and in data pages (V1 and V2) the encoded data

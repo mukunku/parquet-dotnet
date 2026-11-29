@@ -143,45 +143,7 @@ class DefaultCompressor : ICompressor {
         return owner;
     }
 
-    // "Zstandard" compression (uses forward compatible "SystemIOCompression.Zstandard.Backporting", as Zstandard will be part of .NET 11)
-
-    /*
-    private async ValueTask<IMemoryOwner<byte>> ZstdCompress(MemoryStream source, CompressionLevel level) {
-        int zLevel = level switch {
-            CompressionLevel.Optimal => 3,
-            CompressionLevel.Fastest => 1,
-            CompressionLevel.NoCompression => 1,
-            CompressionLevel.SmallestSize => 19,
-            _ => 0
-        };
-
-        long maxDestLength = ZstandardEncoder.GetMaxCompressedLength(source.Length);
-        MemoryOwner<byte> owner = MemoryOwner<byte>.Allocate((int)maxDestLength);
-        bool ok = ZstandardEncoder.TryCompress(source.GetBuffer().AsSpan(0, (int)source.Length), owner.Memory.Span, out int compressedLength, zLevel, 0);
-        if(!ok) {
-            throw new InvalidOperationException("Compression failed");
-        }
-        return owner.Slice(0, compressedLength);
-    }
-
-    private async ValueTask<IMemoryOwner<byte>> ZstdDecompress(Stream source, int destinationLength) {
-
-        long length = source.Length;
-        using IMemoryOwner<byte> sourceMO = MemoryOwner<byte>.Allocate((int)length);
-        await source.CopyToAsync(sourceMO.Memory);
-
-        if(!ZstandardDecoder.TryGetMaxDecompressedLength(sourceMO.Memory.Span, out long destLength))
-            throw new InvalidOperationException("Invalid compressed data (could not get length)");
-
-        MemoryOwner<byte> destMO = MemoryOwner<byte>.Allocate((int)destLength);
-        bool ok = ZstandardDecoder.TryDecompress(sourceMO.Memory.Span, destMO.Memory.Span, out int actualDestLength);
-        if(!ok) {
-            throw new InvalidOperationException("Decompression failed");
-        }
-
-        return destMO.Slice(0, actualDestLength);
-    }
-    */
+    // "Zstandard" compression, requires ZstdSharp.Port NuGet package
 
     private async ValueTask<IMemoryOwner<byte>> ZstdCompress(MemoryStream source, CompressionLevel level) {
         int zLevel = level switch {

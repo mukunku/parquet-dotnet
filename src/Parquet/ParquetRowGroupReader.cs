@@ -75,7 +75,8 @@ public class ParquetRowGroupReader : IDisposable {
 
     /// <summary>
     /// Performs "raw" reading of a column, which returns non-nullable values and definition/repetition levels as
-    /// separate buffers. Intended for advanced use only. todo: explain what to use instead
+    /// separate buffers. Intended for advanced use only. For most uses, call <c>ReadAsync</c> instead, which reads
+    /// into <c>Memory&lt;T?&gt;</c> with nulls in place (or <c>Memory&lt;T&gt;</c> for required columns).
     /// </summary>
     public async ValueTask ReadRawAsync<T>(DataField field,
         Memory<T> values,

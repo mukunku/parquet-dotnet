@@ -16,8 +16,6 @@ class ThriftCompactProtocolWriter {
 
     // Iincrement/decrement recursion depth from the original only performs sanity check, no real logic
 
-    // todo: there is some weird logic for booleans to implement
-
     public void StructBegin() {
         _lastField.Push(_lastFieldId);
         _lastFieldId = 0;

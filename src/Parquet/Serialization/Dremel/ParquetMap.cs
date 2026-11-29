@@ -26,7 +26,8 @@ class ParquetMapKV<TKey, TValue> where TKey : notnull {
                 parent[Key!] = _value!;
                 parent.valuesAdded++;
 
-                if(parent.keysAdded == parent.valuesAdded) {
+                // values of classes, structs or lists are filled in by later columns, which find their entry in the list
+                if(parent.keysAdded == parent.valuesAdded && ParquetMap<TKey, TValue>.ValueIsSingleColumn) {
                     // we are done building the map, can release the list to save memory
                     parent.list = null;
                 }
@@ -46,6 +47,10 @@ class ParquetMap<TKey, TValue> :
 
     public int keysAdded;
     public int valuesAdded;
+
+    // simple values are read from one column, so the map is done once every key has a value
+    internal static readonly bool ValueIsSingleColumn =
+        Schema.DataField.CanCreateFrom(System.Nullable.GetUnderlyingType(typeof(TValue)) ?? typeof(TValue));
 
     // this can be set to null when we are done with building the map to save memory
     public List<ParquetMapKV<TKey, TValue>>? list = new();
@@ -77,8 +82,11 @@ class ParquetMap<TKey, TValue> :
         list?.Remove(item) ?? false;
     public void RemoveAt(int index) =>
         list?.RemoveAt(index);
+
+    // the entries are internal assembly state and never enumerated, callers only see the dictionary's key/value pairs
     IEnumerator<ParquetMapKV<TKey, TValue>> IEnumerable<ParquetMapKV<TKey, TValue>>.GetEnumerator() =>
-        list?.GetEnumerator() ?? Enumerable.Empty<ParquetMapKV<TKey, TValue>>().GetEnumerator();
+        Enumerable.Empty<ParquetMapKV<TKey, TValue>>().GetEnumerator();
+    System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => base.GetEnumerator();
 
     #endregion
 

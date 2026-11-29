@@ -15,13 +15,10 @@ static class DeltaLengthByteArrayEncoder {
     private static readonly Encoding E = Encoding.UTF8;
 
     private static int MakeStrings(Span<byte> s, Span<int> lengths, Span<ReadOnlyMemory<char>> dest) {
-        Decoder decoder = System.Text.Encoding.UTF8.GetDecoder();
         int made = 0;
         foreach(int len in lengths) {
-            Span<byte> elSpan = s.Slice(0, len);
-            char[] charBuffer = new char[System.Text.Encoding.UTF8.GetCharCount(elSpan)];
-            decoder.GetChars(elSpan, charBuffer, true);
-            dest[made] = charBuffer;
+            // backed by a string, like the plain decoder, so it can be read back as one without a copy
+            dest[made] = E.GetString(s.Slice(0, len)).AsMemory();
             s = s.Slice(len);
             made++;
         }

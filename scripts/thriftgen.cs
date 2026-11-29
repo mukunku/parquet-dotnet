@@ -11,8 +11,13 @@ using System.Web;
 using Humanizer;
 
 const string Spacing = "    ";
-const string inputPath = @"D:\parquet-dotnet\src\Parquet\Meta\parquet.xml";
-const string outputDir = @"D:\parquet-dotnet\src\Parquet\Meta\";
+// paths are relative to this script, so it works from any working directory
+string metaDir = Path.GetFullPath(Path.Combine(ScriptDirectory(), "..", "src", "Parquet", "Meta"));
+string inputPath = Path.Combine(metaDir, "parquet.xml");
+string outputDir = metaDir + Path.DirectorySeparatorChar;
+
+static string ScriptDirectory([System.Runtime.CompilerServices.CallerFilePath] string path = "") =>
+    Path.GetDirectoryName(path)!;
 HashSet<string> AtomicTypeIds = new() {
     "bool", "i8", "i16", "i32", "i64", "binary", "string", "double"
 };

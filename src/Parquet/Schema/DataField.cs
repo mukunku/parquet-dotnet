@@ -40,7 +40,14 @@ public class DataField : Field, ICloneable {
             KeyValuePair.Create(typeof(TimeOnly), typeof(long))
         ]);
     
-    internal static bool CanCreateFrom(Type t) => t.IsEnum || _physicalTypes.Contains(t) || _alternativeToPhysicalType.ContainsKey(t); 
+    internal static bool CanCreateFrom(Type t) => t.IsEnum || _physicalTypes.Contains(t) || _alternativeToPhysicalType.ContainsKey(t);
+
+    /// <summary>
+    /// Parquet has no duration type, so a <see cref="TimeSpan"/> would be stored as a number in a unit only this library
+    /// knows. Users choose the representation themselves instead (issue #533).
+    /// </summary>
+    internal static string TimeSpanNotSupportedMessage(string name) =>
+        $"'{name}' is a {nameof(TimeSpan)}, which has no Parquet type. Store it as a long, e.g. {nameof(TimeSpan)}.{nameof(TimeSpan.Ticks)}, or use {nameof(TimeOnly)} for a time of day.";
 
     private bool _isNullable;
     private bool _isArray;
@@ -110,6 +117,10 @@ public class DataField : Field, ICloneable {
                 throw new NotSupportedException($"{nameof(DateTimeOffset)} support was dropped due to numerous ambiguity issues, please use {nameof(DateTime)} from now on.");
             }
 
+            if(baseType == typeof(TimeSpan)) {
+                throw new NotSupportedException(TimeSpanNotSupportedMessage(name));
+            }
+
             throw new NotSupportedException($"type {clrType} is not supported");
         }
 
@@ -153,6 +164,12 @@ public class DataField : Field, ICloneable {
 
         IsAttachedToSchema = true;
     }
+
+    /// <summary>
+    /// Used by the class deserializer to read a column with the file's definition level when it differs from the
+    /// class's, see <see cref="Serialization.Dremel.DefinitionLevelMap"/>.
+    /// </summary>
+    internal void SetMaxDefinitionLevel(int level) => MaxDefinitionLevel = level;
 
     /// <inheritdoc/>
     public override string ToString() =>

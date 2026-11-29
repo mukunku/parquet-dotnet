@@ -15,7 +15,7 @@ public class Curiosities {
     [Params(10, 10_000)]
     public int DataSize = 1;
 
-    private int[] _ints;
+    private int[] _ints = [];
 
     private static readonly Random random = new Random();
 

@@ -19,17 +19,11 @@
         <PackageVersion Include="Microsoft.Data.Analysis" Version="0.24.0" />
     </ItemGroup>
 
-    <!-- Release builds of the packages -->
-    <ItemGroup>
-        <PackageVersion Include="Microsoft.SourceLink.GitHub" Version="1.0.0" />
-    </ItemGroup>
-
     <!-- Parquet.Test -->
     <ItemGroup>
         <PackageVersion Include="CsvHelper" Version="34.1.0" />
         <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
         <PackageVersion Include="System.IO.Pipelines" Version="9.0.10" />
-        <PackageVersion Include="System.ValueTuple" Version="4.6.2" />
         <PackageVersion Include="xunit" Version="2.9.3" />
         <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.1" />
     </ItemGroup>

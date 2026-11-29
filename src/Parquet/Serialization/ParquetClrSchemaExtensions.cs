@@ -58,7 +58,6 @@ public static class ParquetClrSchemaExtensions {
 
         public ParquetTimestampAttribute? TimestampAttribute => mi.GetCustomAttribute<ParquetTimestampAttribute>();
 
-        public ParquetMicroSecondsTimeAttribute? MicroSecondsTimeAttribute => mi.GetCustomAttribute<ParquetMicroSecondsTimeAttribute>();
 
         public ParquetDecimalAttribute? DecimalAttribute => mi.GetCustomAttribute<ParquetDecimalAttribute>();
 
@@ -107,8 +106,10 @@ public static class ParquetClrSchemaExtensions {
             ? allProps.Where(p => p.CanWrite)
             : allProps.Where(p => p.CanRead)).Select(p => new ClassPropertyMember(p)));
 
-        // fields are always read/write
+        // fields are always read/write. Names with '@' are compiler generated backing fields, e.g. F# makes a public
+        // field "A@" behind a mutable record field's property "A", which would otherwise be a duplicate column
         members.AddRange(t.GetFields(BindingFlags.Instance | BindingFlags.Public)
+            .Where(f => !f.Name.Contains('@'))
             .Select(f => new ClassFieldMember(f)));
 
         return members;
@@ -190,7 +191,7 @@ public static class ParquetClrSchemaExtensions {
         ClassMember? member,
         bool forWriting) {
 
-        Field listItemField = MakeField(elementType, ListField.ElementName, propertyName, member, forWriting)!;
+        Field listItemField = MakeField(elementType, ListField.ElementName, propertyName, member, forWriting, isListElement: true)!;
         if(member != null && member.IsListElementRequired) {
             listItemField.IsNullable = false;
         }
@@ -219,15 +220,22 @@ public static class ParquetClrSchemaExtensions {
     /// <param name="propertyName">Class property name</param>
     /// <param name="member">Optional <see cref="PropertyInfo"/> that can be used to get attribute metadata.</param>
     /// <param name="forWriting"></param>
+    /// <param name="isListElement">True for a list's element, whose nullability doesn't come from the list's [ParquetRequired].</param>
     /// <returns><see cref="DataField"/> or complex field (recursively scans class). Can return null if property is explicitly marked to be ignored.</returns>
     /// <exception cref="NotImplementedException"></exception>
     private static Field MakeField(Type t, string columnName, string propertyName,
         ClassMember? member,
-        bool forWriting) {
+        bool forWriting,
+        bool isListElement = false) {
 
         Type baseType = t.IsNullable() ? t.GetNonNullable() : t;
         if(member != null && member.IsLegacyRepeatable && !baseType.IsGenericIDictionary() && baseType.TryExtractIEnumerableType(out Type? bti)) {
             baseType = bti!;
+        }
+
+        // otherwise it would be treated as a struct of TimeSpan's own properties (Ticks, Days, TotalHours etc.)
+        if(baseType == typeof(TimeSpan)) {
+            throw new NotSupportedException(DataField.TimeSpanNotSupportedMessage(propertyName));
         }
 
         if(DataField.CanCreateFrom(baseType)) {
@@ -257,7 +265,12 @@ public static class ParquetClrSchemaExtensions {
 
             return new StructField(columnName, fields) {
                 ClrPropName = propertyName,
-                IsNullable = baseType.IsNullable() || t.IsSystemNullable()
+                // [ParquetRequired] applies to the property's own struct; a list's elements use [ParquetListElementRequired].
+                // It is only honoured when serializing: files written before 6.3.0, and most from pyarrow or Spark, have
+                // optional structs, and the property can hold a null anyway. Deserializing keeps the struct optional, so
+                // both read, required ones through DefinitionLevelMap.
+                IsNullable = (baseType.IsNullable() || t.IsSystemNullable())
+                    && (isListElement || forWriting || member?.IsRequired != true)
             };
         }
 

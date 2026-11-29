@@ -569,6 +569,77 @@ public class ParquetReaderOnTestFilesTest : TestBase {
         Assert.Empty(Assert.IsAssignableFrom<IList>(((IDictionary<string, object?>)rows[3]["person"]!)["phones"]));
     }
 
+    /// <summary>
+    /// Legacy LIST whose repeated group is named "array" (backward compatibility rule 3 in the Parquet spec), so the
+    /// repeated group itself is the element, here a MAP:
+    ///   optional group maps (LIST) { repeated group array (MAP) { repeated group key_value { required int32 key; optional int32 value; } } }
+    /// Copied from ParquetViewer's test data (LEGACY_NESTED_REPEATED_MAP_TEST.parquet), hand written as pyarrow refuses
+    /// it. Rows (lists of maps): [{1: 10}, {2: 20, 3: 30}], null, [], [{}] (one empty map), [{4: null}].
+    /// </summary>
+    [Fact(Skip = "todo: legacy LIST rules 2 and 3 are not implemented in SchemaEncoder, the 'array' group is read as a modern LIST and fails with \"failed to deserialize column 'maps/array/key_value/key'\"")]
+    public async Task LegacyList_ArrayOfMaps_Rule3() {
+        using Stream s = OpenTestFile("special/legacy_list_array_of_maps.parquet");
+        IList<Dictionary<string, object>> rows = (await ParquetSerializer.DeserializeUntypedAsync(s)).Data;
+
+        Assert.Equal(5, rows.Count);
+        Assert.Equal(new object[] { 0, 1, 2, 3, 4 }, rows.Select(r => r["id"]));
+
+        var row0 = Assert.IsAssignableFrom<IList>(rows[0]["maps"]);
+        Assert.Equal(2, row0.Count);
+        var map0 = Assert.IsAssignableFrom<IDictionary>(row0[0]);
+        Assert.Equal(10, map0[1]);
+        var map1 = Assert.IsAssignableFrom<IDictionary>(row0[1]);
+        Assert.Equal(2, map1.Count);
+        Assert.Equal(30, map1[3]);
+
+        Assert.False(rows[1].ContainsKey("maps"));
+        Assert.Empty(Assert.IsAssignableFrom<IList>(rows[2]["maps"]));
+        Assert.Empty(Assert.IsAssignableFrom<IDictionary>(Assert.Single(Assert.IsAssignableFrom<IList>(rows[3]["maps"]))));
+        var map4 = Assert.IsAssignableFrom<IDictionary>(Assert.Single(Assert.IsAssignableFrom<IList>(rows[4]["maps"])));
+        Assert.Null(map4[4]);
+    }
+
+    /// <summary>
+    /// Lists, maps and nested lists in data page V2, which used to fail with NotImplementedException as soon as a column
+    /// had repetition levels. Written by pyarrow 23.0.1 with 1000 rows and 512 byte pages, so each column has many pages,
+    /// once as data page V1 (snappy) and twice as V2 (gzip and uncompressed). Row i has:
+    ///   tags (list&lt;string&gt;, dictionary encoded): ['a', None, 's{i}'], [], None, ['s{i}'] by i % 4
+    ///   nums (list of required int32): [i, i + 1][:i % 3]
+    ///   m (map&lt;string, int64&gt;): None if i % 5 == 0, else {'k': i} for odd i, {'k': i, 'z': None} for even i
+    ///   nested (list&lt;list&lt;int64&gt;&gt;): [[i], [], [i, -i]] for even i, else [] if i % 3 else None
+    /// </summary>
+    [Theory]
+    [InlineData("special/lists_v2_pyarrow.parquet")]
+    [InlineData("special/lists_v2_uncompressed_pyarrow.parquet")]
+    public async Task DataPageV2_RepeatedColumns_match_V1(string fileName) {
+        await using Stream v1 = OpenTestFile("special/lists_v1_pyarrow.parquet");
+        await using Stream v2 = OpenTestFile(fileName);
+
+        IList<Dictionary<string, object>> expected = (await ParquetSerializer.DeserializeUntypedAsync(v1)).Data;
+        IList<Dictionary<string, object>> actual = (await ParquetSerializer.DeserializeUntypedAsync(v2)).Data;
+
+        Assert.Equal(1000, actual.Count);
+        Assert.Equal(expected, actual);
+
+        Assert.Equal(new[] { "a", null, "s0" }, Assert.IsType<List<string>>(actual[0]["tags"]));
+        Assert.Empty(Assert.IsType<List<string>>(actual[1]["tags"]));
+        Assert.False(actual[2].ContainsKey("tags"));
+        Assert.Equal(["s999"], Assert.IsType<List<string>>(actual[999]["tags"]));
+        Assert.Equal(new[] { 998, 999 }, Assert.IsAssignableFrom<IEnumerable<int>>(actual[998]["nums"]));
+        var nested = Assert.IsAssignableFrom<IList>(actual[998]["nested"]);
+        Assert.Equal(new long?[] { 998, -998 }, Assert.IsType<List<long?>>(nested[2]));
+        Assert.False(actual[3].ContainsKey("nested"));
+
+        // repetition and definition levels as stored: a, null, s0 | empty | null list | s3
+        v2.Position = 0;
+        await using ParquetReader r = await ParquetReader.CreateAsync(v2);
+        using ParquetRowGroupReader rgr = r.OpenRowGroupReader(0);
+        using RawColumnData<ReadOnlyMemory<char>> tags = await rgr.ReadRawColumnDataAsync<ReadOnlyMemory<char>>(
+            r.Schema.FindDataField(new FieldPath("tags", "list", "element")));
+        Assert.Equal(new[] { 0, 1, 1, 0, 0, 0 }, tags.RepetitionLevels[..6].ToArray());
+        Assert.Equal(new[] { 3, 2, 3, 1, 0, 3 }, tags.DefinitionLevels[..6].ToArray());
+    }
+
     [Fact]
     public async Task BigDecimalDefaultOptions() {
         using Stream s = OpenTestFile("bigdecimal.parquet");
@@ -707,6 +778,20 @@ public class ParquetReaderOnTestFilesTest : TestBase {
     }
 
     /// <summary>
+    /// DELTA_BYTE_ARRAY strings with non-ASCII text sharing prefixes, written by pyarrow 23.0.1. Prefix lengths count
+    /// bytes, not characters, and used to be applied to already decoded characters, so e.g. "héllo2" (é is 2 bytes)
+    /// came back wrong.
+    /// </summary>
+    [Fact]
+    public async Task DeltaByteArray_Utf8_prefixes() {
+        using Stream s = OpenTestFile("special/delta_byte_array_utf8_pyarrow.parquet");
+        IList<Dictionary<string, object>> rows = (await ParquetSerializer.DeserializeUntypedAsync(s)).Data;
+
+        string?[] expected = ["héllo1", "héllo2", "héllo wörld", "héllo wörld", null, "日本語テキスト", "日本語テスト", "", "a", "añb", "añc", null, "zz"];
+        Assert.Equal(expected, rows.Select(r => r.TryGetValue("s", out object? v) ? (string?)v : null));
+    }
+
+    /// <summary>
     /// INT96 timestamps written by pyarrow 23.0.1 (<c>use_deprecated_int96_timestamps=True</c>, dictionary encoded),
     /// read as raw integers with <see cref="ParquetOptions.TreatBigIntegersAsDates"/> off. This used to fail with
     /// "Cannot use type 'System.Numerics.BigInteger'. Only value types without pointers or references are supported".
@@ -729,9 +814,15 @@ public class ParquetReaderOnTestFilesTest : TestBase {
         }, values);
     }
 
-    [Fact]
-    public async Task PyArrow22Async() {
-        await using Stream s = OpenTestFile("special/pyarrow_v22.parquet");
+    /// <summary>
+    /// The same DATE and TIME(MICROS) columns written by pyarrow 21 and 22 (#719). pyarrow 22 no longer writes the
+    /// legacy converted types next to the logical types, so the logical types must take priority.
+    /// </summary>
+    [Theory]
+    [InlineData("special/pyarrow_v21.parquet")]
+    [InlineData("special/pyarrow_v22.parquet")]
+    public async Task PyArrow21And22Async(string fileName) {
+        await using Stream s = OpenTestFile(fileName);
         await using ParquetReader r = await ParquetReader.CreateAsync(s);
 
         using ParquetRowGroupReader groupReader = r.OpenRowGroupReader(0);

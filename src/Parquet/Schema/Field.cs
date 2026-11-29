@@ -103,14 +103,6 @@ public abstract class Field {
 
         result.Reverse();
 
-        //for(int i = 0; i < result.Count; i++) {
-        //    Field f = result[i];
-        //    if(f.SchemaType == SchemaType.List) {
-        //        // remove .list
-        //        result.RemoveAt(i + 1);
-        //    }
-        //}
-
         return result;
     }
 

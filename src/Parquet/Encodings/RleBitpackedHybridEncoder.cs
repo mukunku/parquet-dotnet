@@ -160,7 +160,6 @@ static partial class RleBitpackedHybridEncoder {
         int destOffset = 0;
         while(dataOffset < data.Length && destOffset < pageSize) {
             int header = (int)data.ULEB128Decode(ref dataOffset);
-            //int header = (int)data.ULEB128Decode(ref dataOffset);
             bool isRle = (header & 1) == 0;
 
             if(isRle)

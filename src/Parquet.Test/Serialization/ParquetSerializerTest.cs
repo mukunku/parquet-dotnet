@@ -491,7 +491,7 @@ public class ParquetSerializerTest : TestBase {
         public List<Dictionary<string, string>>? Maps { get; set; }
     }
 
-    [Fact(Skip = "needs major work on dictionaries, as we rely on collection covariance now, which is not the cast for List<T>")]
+    [Fact]
     public async Task List_Maps_Simple_Serde() {
         var data = Enumerable.Range(0, 10).Select(i => new ListOfMapsPoco {
             Id = i,
@@ -531,7 +531,7 @@ public class ParquetSerializerTest : TestBase {
     }
 
 
-    [Fact(Skip = "needs major work on dictionaries, as we rely on collection covariance now, which is not the cast for List<T>")]
+    [Fact]
     public async Task List_Maps_StuctValue_Serde() {
         var data = Enumerable.Range(0, 10).Select(i => new ListOfDictionariesOfStructsPoco {
             Id = i,
@@ -791,6 +791,84 @@ public class ParquetSerializerTest : TestBase {
         await DictCompareAsync<IdWithTags>(data, true);
     }
 
+    class MapValuePoco {
+        public string? First { get; set; }
+        public string? Second { get; set; }
+        public int Third { get; set; }
+    }
+
+    class IdWithStructMap {
+        public int Id { get; set; }
+        public Dictionary<string, MapValuePoco?>? Items { get; set; }
+    }
+
+    /// <summary>
+    /// Maps with class values used to fail to read with a NullReferenceException on the value's second property: the map
+    /// released its entry list once every key had a value, which already happens while reading the first property.
+    /// </summary>
+    [Fact]
+    public async Task Map_StructValue_Serde() {
+        var data = new List<IdWithStructMap> {
+            new() { Id = 1, Items = new() {
+                ["a"] = new MapValuePoco { First = "a1", Second = "a2", Third = 1 },
+                ["b"] = new MapValuePoco { First = "b1", Second = null, Third = 2 },
+                ["c"] = null
+            } },
+            new() { Id = 2, Items = new() },
+            new() { Id = 3, Items = new() { ["d"] = new MapValuePoco { First = null, Second = "d2", Third = 4 } } },
+        };
+
+        await CompareAsync(data);
+    }
+
+    class IdWithListMap {
+        public int Id { get; set; }
+        public Dictionary<string, List<int>>? Items { get; set; }
+    }
+
+    [Fact]
+    public async Task Map_ListValue_Serde() {
+        var data = new List<IdWithListMap> {
+            new() { Id = 1, Items = new() { ["a"] = [1, 2, 3], ["b"] = [4], ["c"] = [] } },
+            new() { Id = 2, Items = new() { ["d"] = [5, 6] } },
+        };
+
+        await CompareAsync(data);
+    }
+
+    /// <summary>
+    /// Untyped deserialization of maps whose values are structs or lists. It used to fail to compile the assembler with
+    /// "Instance property 'Item(String)' is not defined for type ParquetMapKV", as only single column values were
+    /// read through the map entry's Key/Value properties.
+    /// </summary>
+    [Fact]
+    public async Task Map_StructAndListValue_Untyped() {
+        using var structMs = new MemoryStream();
+        await ParquetSerializer.SerializeAsync(new List<IdWithStructMap> {
+            new() { Id = 1, Items = new() { ["a"] = new MapValuePoco { First = "a1", Second = "a2", Third = 1 }, ["c"] = null } },
+            new() { Id = 2, Items = new() },
+        }, structMs);
+        structMs.Position = 0;
+        IList<Dictionary<string, object>> structRows = (await ParquetSerializer.DeserializeUntypedAsync(structMs)).Data;
+
+        var items = Assert.IsAssignableFrom<System.Collections.IDictionary>(structRows[0]["Items"]);
+        var a = Assert.IsAssignableFrom<IDictionary<string, object>>(items["a"]);
+        Assert.Equal(("a1", "a2", 1), ((string)a["First"], (string)a["Second"], (int)a["Third"]));
+        Assert.Null(items["c"]);
+        Assert.Empty(Assert.IsAssignableFrom<System.Collections.IDictionary>(structRows[1]["Items"]));
+
+        using var listMs = new MemoryStream();
+        await ParquetSerializer.SerializeAsync(new List<IdWithListMap> {
+            new() { Id = 1, Items = new() { ["a"] = [1, 2], ["b"] = [] } },
+        }, listMs);
+        listMs.Position = 0;
+        IList<Dictionary<string, object>> listRows = (await ParquetSerializer.DeserializeUntypedAsync(listMs)).Data;
+
+        var lists = Assert.IsAssignableFrom<System.Collections.IDictionary>(listRows[0]["Items"]);
+        Assert.Equal(new[] { 1, 2 }, Assert.IsAssignableFrom<IEnumerable<int>>(lists["a"]));
+        Assert.Empty(Assert.IsAssignableFrom<IEnumerable<int>>(lists["b"]));
+    }
+
     class ContainerForIdWithTags {
         public string? Name { get; set; }
         public IdWithTags? StructMember { get; set; }
@@ -949,6 +1027,275 @@ public class ParquetSerializerTest : TestBase {
         }
     }
 
+    class RequiredColumnsEntry {
+        public string? name { get; set; }
+        public string? note { get; set; }
+    }
+
+    class RequiredColumnsPoco {
+        public long id { get; set; }
+        public string value { get; set; } = "";
+        public RequiredColumnsEntry entry { get; set; } = new();
+        public List<string>? tags { get; set; }
+        public List<int?>? nums { get; set; }
+    }
+
+    /// <summary>
+    /// Required columns in a file can be read into class properties the serializer treats as nullable (strings,
+    /// classes, lists), without [ParquetRequired]. Written by pyarrow 23.0.1 with every column required:
+    ///   id: int64, value: string, entry: struct&lt;name: string (required), note: string (optional)&gt;,
+    ///   tags: list&lt;string (required)&gt;, nums: list&lt;int32 (optional)&gt;
+    /// Used to fail with "class definition level (1) does not match file's definition level (0)" (issues #434, #535, #613).
+    /// </summary>
+    [Fact]
+    public async Task Required_columns_read_into_nullable_properties() {
+        using Stream s = OpenTestFile("special/required_columns_pyarrow.parquet");
+        IList<RequiredColumnsPoco> rows = (await ParquetSerializer.DeserializeAsync<RequiredColumnsPoco>(s)).Data;
+
+        Assert.Equal(2, rows.Count);
+        Assert.Equal((1L, "a", "n1", (string?)null), (rows[0].id, rows[0].value, rows[0].entry.name, rows[0].entry.note));
+        Assert.Equal((2L, "b", "n2", "x"), (rows[1].id, rows[1].value, rows[1].entry.name, rows[1].entry.note));
+        Assert.Equal(["t1", "t2"], rows[0].tags);
+        Assert.Empty(rows[1].tags!);
+        Assert.Equal([1, null], rows[0].nums);
+        Assert.Equal([2], rows[1].nums);
+    }
+
+    class RequiredStructRoundTripPoco {
+        public int Id { get; set; }
+
+        [ParquetRequired]
+        public RequiredColumnsEntry Entry { get; set; } = new();
+    }
+
+    /// <summary>
+    /// A [ParquetRequired] class property is written as a required struct and reads back.
+    /// </summary>
+    [Fact]
+    public async Task Required_struct_round_trip() {
+        var data = new List<RequiredStructRoundTripPoco> {
+            new() { Id = 1, Entry = new RequiredColumnsEntry { name = "a", note = null } },
+            new() { Id = 2, Entry = new RequiredColumnsEntry { name = "b", note = "x" } },
+        };
+        using var ms = new MemoryStream();
+        await ParquetSerializer.SerializeAsync(data, ms);
+
+        ms.Position = 0;
+        await using(ParquetReader reader = await ParquetReader.CreateAsync(ms, leaveStreamOpen: true)) {
+            Assert.False(reader.Schema[1].IsNullable);
+        }
+
+        ms.Position = 0;
+        IList<RequiredStructRoundTripPoco> read = (await ParquetSerializer.DeserializeAsync<RequiredStructRoundTripPoco>(ms)).Data;
+        Assert.Equal(new (string?, string?)[] { ("a", null), ("b", "x") }, read.Select(r => (r.Entry.name, r.Entry.note)));
+    }
+
+    class OptionalStructPoco {
+        public int Id { get; set; }
+        public RequiredColumnsEntry? Entry { get; set; }
+    }
+
+    class RequiredNullableStructPoco {
+        public int Id { get; set; }
+
+        [ParquetRequired]
+        public RequiredColumnsEntry? Entry { get; set; }
+    }
+
+    /// <summary>
+    /// Files written before 6.3.0 have an optional struct for a [ParquetRequired] class property, because the attribute
+    /// was ignored; pyarrow and Spark write optional structs by default too. Such files still read into the class,
+    /// including null structs, which come back as null.
+    /// </summary>
+    [Fact]
+    public async Task Optional_struct_reads_into_required_struct_property() {
+        var data = new List<OptionalStructPoco> {
+            new() { Id = 1, Entry = new RequiredColumnsEntry { name = "a", note = null } },
+            new() { Id = 2, Entry = null },
+        };
+        using var ms = new MemoryStream();
+        await ParquetSerializer.SerializeAsync(data, ms);
+
+        ms.Position = 0;
+        await using(ParquetReader reader = await ParquetReader.CreateAsync(ms, leaveStreamOpen: true)) {
+            Assert.True(reader.Schema[1].IsNullable);
+        }
+
+        ms.Position = 0;
+        IList<RequiredNullableStructPoco> read = (await ParquetSerializer.DeserializeAsync<RequiredNullableStructPoco>(ms)).Data;
+        Assert.Equal("a", read[0].Entry!.name);
+        Assert.Null(read[1].Entry);
+    }
+
+    class StrictPoco {
+        [ParquetRequired]
+        public string Value { get; set; } = "";
+    }
+
+    /// <summary>
+    /// The other way round is still an error: an optional column can hold nulls a required property can't.
+    /// </summary>
+    [Fact]
+    public async Task Optional_column_into_required_property_throws() {
+        var schema = new ParquetSchema(new DataField<string>("Value"));   // optional string column
+        using var ms = new MemoryStream();
+        await ParquetSerializer.SerializeUntypedAsync(new List<IDictionary<string, object?>> { new Dictionary<string, object?> { ["Value"] = "v" } }, schema, ms);
+
+        ms.Position = 0;
+        InvalidDataException ex = await Assert.ThrowsAsync<InvalidDataException>(() => ParquetSerializer.DeserializeAsync<StrictPoco>(ms));
+        Assert.Contains("class definition level (0) does not match file's definition level (1)", ex.Message);
+    }
+
+    class WithTimeSpan {
+        public int Id { get; set; }
+        public TimeSpan Duration { get; set; }
+    }
+
+    class WithTimeSpanList {
+        public List<TimeSpan?>? Durations { get; set; }
+    }
+
+    /// <summary>
+    /// Parquet has no duration type, so TimeSpan is not supported and says so. The class serializer used to write it as a
+    /// struct of TimeSpan's own properties (Ticks, Days, TotalHours etc.) that could not be read back (issue #533).
+    /// </summary>
+    [Fact]
+    public async Task TimeSpan_is_not_supported() {
+        NotSupportedException ex = await Assert.ThrowsAsync<NotSupportedException>(() =>
+            ParquetSerializer.SerializeAsync(new[] { new WithTimeSpan { Duration = TimeSpan.FromHours(30) } }, new MemoryStream()));
+        Assert.Contains("'Duration' is a TimeSpan, which has no Parquet type", ex.Message);
+
+        await Assert.ThrowsAsync<NotSupportedException>(() =>
+            ParquetSerializer.SerializeAsync(new[] { new WithTimeSpanList { Durations = [TimeSpan.Zero] } }, new MemoryStream()));
+
+        ex = Assert.Throws<NotSupportedException>(() => new DataField<TimeSpan>("d"));
+        Assert.Contains("'d' is a TimeSpan", ex.Message);
+    }
+
+    public record EventRecord {
+        public int Id { get; set; }
+        public string? Name { get; set; }
+        public DateTime? When { get; set; }
+    }
+
+    /// <summary>
+    /// Records deserialize like classes (issue #648, only plain classes used to be populated). Structs and record
+    /// structs are rejected at compile time by the class constraint, instead of coming back empty.
+    /// </summary>
+    [Fact]
+    public async Task Record_round_trip() {
+        var data = new List<EventRecord> {
+            new() { Id = 1, Name = "a", When = new DateTime(2024, 5, 17, 0, 0, 0, DateTimeKind.Utc) },
+            new() { Id = 2, Name = null, When = null },
+        };
+        using var ms = new MemoryStream();
+        await ParquetSerializer.SerializeAsync(data, ms);
+
+        ms.Position = 0;
+        Assert.Equal(data, (await ParquetSerializer.DeserializeAsync<EventRecord>(ms)).Data);   // record value equality
+    }
+
+    class StringRecord {
+        public string? Name { get; set; }
+    }
+
+    /// <summary>
+    /// Strings are decoded once: rows that share a dictionary value get the same string instance, as in v5, instead
+    /// of a copy per row (issue #797, string reads allocated twice as much as v5).
+    /// </summary>
+    [Fact]
+    public async Task Deserialize_dictionary_strings_share_instances() {
+        var data = Enumerable.Range(0, 100).Select(i => new StringRecord { Name = (i % 2 == 0) ? "even" : "odd" }).ToList();
+        using var ms = new MemoryStream();
+        var options = new ParquetOptions();
+        options.ColumnEncodingHints[nameof(StringRecord.Name)] = EncodingHint.Dictionary;
+        await ParquetSerializer.SerializeAsync(data, ms, options);
+
+        ms.Position = 0;
+        await using(ParquetReader reader = await ParquetReader.CreateAsync(ms, leaveStreamOpen: true)) {
+            using ParquetRowGroupReader rg = reader.OpenRowGroupReader(0);
+            Assert.Contains(rg.GetMetadata(reader.Schema.DataFields[0])!.MetaData!.Encodings,
+                e => e is Meta.Encoding.PLAIN_DICTIONARY or Meta.Encoding.RLE_DICTIONARY);
+        }
+
+        ms.Position = 0;
+        IList<StringRecord> rows = (await ParquetSerializer.DeserializeAsync<StringRecord>(ms)).Data;
+        Assert.Equal(data.Select(d => d.Name), rows.Select(r => r.Name));
+        Assert.Same(rows[0].Name, rows[2].Name);
+        Assert.Same(rows[1].Name, rows[99].Name);
+    }
+
+    /// <summary>
+    /// Reading one row group must only allocate room for that row group's rows. The result list used to be sized for
+    /// the whole file, which ran out of memory on large files (issue #764).
+    /// </summary>
+    [Fact]
+    public async Task Deserialize_row_group_allocates_only_that_row_group() {
+        var data = Enumerable.Range(0, 100).Select(i => new Record { Timestamp = DateTime.UtcNow, EventName = "on", MeterValue = i }).ToList();
+        using var ms = new MemoryStream();
+        await ParquetSerializer.SerializeAsync(data, ms, new ParquetOptions { RowGroupSize = 20 });
+
+        ms.Position = 0;
+        var oneGroup = Assert.IsType<List<Record>>((await ParquetSerializer.DeserializeAsync<Record>(ms, rowGroupIndex: 2)).Data);
+        Assert.Equal(20, oneGroup.Count);
+        Assert.Equal(20, oneGroup.Capacity);
+
+        // an index past the last row group reads nothing, as before
+        ms.Position = 0;
+        Assert.Empty((await ParquetSerializer.DeserializeAsync<Record>(ms, rowGroupIndex: 5)).Data);
+    }
+
+
+    /// <summary>
+    /// The input is enumerated once, with or without a row group size. Without one it used to be enumerated once per
+    /// column, re-running lazy sources such as database queries (issue #552).
+    /// </summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData(2)]
+    public async Task Serialize_enumerates_input_once(int? rowGroupSize) {
+        int enumerations = 0;
+        IEnumerable<Record> Rows() {
+            enumerations++;
+            for(int i = 0; i < 5; i++)
+                yield return new Record { Timestamp = DateTime.UtcNow, EventName = $"e{i}", MeterValue = i };
+        }
+
+        using var ms = new MemoryStream();
+        await ParquetSerializer.SerializeAsync(Rows(), ms, new ParquetOptions { RowGroupSize = rowGroupSize });
+        Assert.Equal(1, enumerations);
+
+        ms.Position = 0;
+        IList<Record> read = (await ParquetSerializer.DeserializeAsync<Record>(ms)).Data;
+        Assert.Equal(new[] { "e0", "e1", "e2", "e3", "e4" }, read.Select(r => r.EventName));
+    }
+
+    class IdRecord {
+        public int Id { get; set; }
+    }
+
+    /// <summary>
+    /// Without a row group size, rows are written in row groups of <see cref="ParquetOptions.DefaultRowGroupSize"/>,
+    /// as documented. Everything used to go into a single row group, holding all rows in memory at once.
+    /// </summary>
+    [Fact]
+    public async Task Serialize_uses_default_row_group_size() {
+        int count = ParquetOptions.DefaultRowGroupSize + 1;
+        using var ms = new MemoryStream();
+        await ParquetSerializer.SerializeAsync(Enumerable.Range(0, count).Select(i => new IdRecord { Id = i }), ms);
+
+        ms.Position = 0;
+        await using(ParquetReader reader = await ParquetReader.CreateAsync(ms, leaveStreamOpen: true)) {
+            Assert.Equal(2, reader.RowGroupCount);
+            Assert.Equal(ParquetOptions.DefaultRowGroupSize, reader.OpenRowGroupReader(0).RowCount);
+            Assert.Equal(1, reader.OpenRowGroupReader(1).RowCount);
+        }
+
+        ms.Position = 0;
+        IList<IdRecord> read = (await ParquetSerializer.DeserializeAsync<IdRecord>(ms)).Data;
+        Assert.Equal(count, read.Count);
+        Assert.Equal(count - 1, read[^1].Id);
+    }
 
     [Fact]
     public async Task Specify_row_group_size_too_small() {
@@ -1259,11 +1606,6 @@ public class ParquetSerializerTest : TestBase {
         Assert.Equal(data.Select(d => d.Time), data2.Select(d => d.Time));
     }
 
-    // todo: check that TimeOnly restrictions fire.
-    
-    // todo: same but for dictionary-based
-    
-
     private struct StructWithIntProp {
         public int Id { get; set; }
     }
@@ -1400,7 +1742,7 @@ public class ParquetSerializerTest : TestBase {
 
     public record EmptyDuckDbFile_Model {
         public int Id { get; set; }
-        public string Name { get; set; }
+        public string? Name { get; set; }
     }
 
     [Fact]

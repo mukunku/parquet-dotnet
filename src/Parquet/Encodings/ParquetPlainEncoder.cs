@@ -123,7 +123,8 @@ static class ParquetPlainEncoder {
         } else if(t == typeof(ReadOnlyMemory<byte>)) {
             ReadOnlySpan<ReadOnlyMemory<byte>> span = sourceSpan.AsSpan<T, ReadOnlyMemory<byte>>();
             Encode(span, destination);
-            // todo: minmax
+            // Min/max statistics are explicitly not written for binary data. Unbounded values would bloat the footer,
+            // and raw bytes may carry logical types whose sort order is not unsigned byte order (e.g. DECIMAL).
         } else if(t == typeof(Guid)) {
             ReadOnlySpan<Guid> span = sourceSpan.AsSpan<T, Guid>();
             Encode(span, destination);
@@ -1374,8 +1375,6 @@ static class ParquetPlainEncoder {
     }
 
     public static int Decode(Span<byte> source, Span<string> data, SchemaElement tse) {
-        //int remLength = (int)(source.Length - source.Position);
-
         if(source.Length == 0)
             return 0;
 
@@ -1400,37 +1399,26 @@ static class ParquetPlainEncoder {
     }
 
     public static int Decode(Span<byte> source, Span<ReadOnlyMemory<char>> data, SchemaElement tse) {
-        //int remLength = (int)(source.Length - source.Position);
-
         if(source.Length == 0)
             return 0;
 
         int i = 0;
 
-        Decoder decoder = System.Text.Encoding.UTF8.GetDecoder();
-
+        // Values are backed by strings, so callers that need a string get it back without a copy
+        // (see DataConverter.ToStringNoCopy), and dictionary values stay shared between rows.
         if(tse.Type == TType.FIXED_LEN_BYTE_ARRAY) {
             if(tse.TypeLength == null)
                 throw new InvalidDataException($"type length must be set for {nameof(TType.FIXED_LEN_BYTE_ARRAY)}");
             int length = tse.TypeLength.Value;
 
             for(int spanIdx = 0; (spanIdx < source.Length) && (i < data.Length); i++) {
-
-                Span<byte> elementSpan = SliceValue(source, ref spanIdx, length, tse, i, data.Length);
-                char[] charBuffer = new char[System.Text.Encoding.UTF8.GetCharCount(elementSpan)];
-                decoder.GetChars(elementSpan, charBuffer, flush: true);
-                ReadOnlyMemory<char> charMemory = charBuffer.AsMemory();
-                data[i] = charMemory;
+                data[i] = E.GetString(SliceValue(source, ref spanIdx, length, tse, i, data.Length)).AsMemory();
             }
 
         } else {
 
             for(int spanIdx = 0; (spanIdx < source.Length) && (i < data.Length); i++) {
-                Span<byte> elementSpan = ReadLengthPrefixedValue(source, ref spanIdx, tse, i, data.Length);
-                char[] charBuffer = new char[System.Text.Encoding.UTF8.GetCharCount(elementSpan)];
-                decoder.GetChars(elementSpan, charBuffer, flush: true);
-                ReadOnlyMemory<char> charMemory = charBuffer.AsMemory();
-                data[i] = charMemory;
+                data[i] = E.GetString(ReadLengthPrefixedValue(source, ref spanIdx, tse, i, data.Length)).AsMemory();
             }
         }
         return i;

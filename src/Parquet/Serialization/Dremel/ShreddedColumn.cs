@@ -46,8 +46,13 @@ class ShreddedColumn {
         ReadOnlyMemory<int>? repetitionLevels = GetMemoryUnsafe(RepetitionLevels);
 
         // call WriteAsync via reflection, as it's generic and we only have the type at runtime
+        // WriteAllPartsAsync is overloaded (with and without custom metadata), pick the one without
         MethodInfo? method = typeof(ParquetRowGroupWriter)
-            .GetMethod(nameof(ParquetRowGroupWriter.WriteAllPartsAsync), BindingFlags.Public | BindingFlags.Instance);
+            .GetMethods(BindingFlags.Public | BindingFlags.Instance)
+            .SingleOrDefault(m => m.Name == nameof(ParquetRowGroupWriter.WriteAllPartsAsync)
+                && m.IsGenericMethodDefinition
+                && m.GetParameters() is { Length: 5 } p
+                && p[4].ParameterType == typeof(CancellationToken));
 
         if(method == null) {
             throw new InvalidOperationException($"can't find {nameof(ParquetRowGroupWriter.WriteAllPartsAsync)} method on {nameof(ParquetRowGroupWriter)}");

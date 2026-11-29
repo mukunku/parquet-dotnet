@@ -155,14 +155,12 @@ class FieldStriperCompiler<TClass> {
             // L9-13
             Expression.IfThenElse(
                 // if seenFields.Contains(field.Path)
-                //Expression.Call(seenFieldsVar, typeof(HashSet<string>).GetMethod("Contains")!, Expression.Constant(field.Path.ToString())),
                 Expression.IsTrue(seenFieldsVar),
 
                 // chRepetitionLevelVar = treeDepth
                 Expression.Assign(chRepetitionLevelVar, Expression.Constant(rlDepth)),
 
                 // seenFields.Add(field.Path)
-                //Expression.Call(seenFieldsVar, typeof(HashSet<string>).GetMethod("Add")!, Expression.Constant(field.Path.ToString()))
                 Expression.Assign(seenFieldsVar, Expression.Constant(true))
                 ),
 
@@ -286,23 +284,6 @@ class FieldStriperCompiler<TClass> {
                 [type],
                 rootVar,
                 Expression.Constant(name));
-
-            /*
-             * Take into account that key may not be present in the dictionary.
-             * In this case, code would look like:
-             * 
-             * object value;
-             * return dict.TryGetValue(name, out value) ? (T)value : default(T);
-             */
-
-            //ParameterExpression retVal = Expression.Variable(typeof(object), "value");
-            //return Expression.Block(
-            //    new[] { retVal },
-
-            //    Expression.Condition(
-            //        Expression.Call(rootVar, IDictionaryTryGetValueMethod, Expression.Constant(name), retVal),
-            //        DataConverter.RuntimeConvert(retVal, type),
-            //        Expression.Default(type)));
         }
 
         Expression? result = rootVar;

@@ -37,9 +37,9 @@ jobs:
             8.0.x
             10.0.x
       - name: Setup Python
-        uses: actions/setup-python@v4
+        uses: actions/setup-python@v5
         with:
-          python-version: "3.10"
+          python-version: "3.12"
       - name: Install Python dependencies
         run: pip install pyarrow
       # parquet-tools 1.9.0 (used by integration tests) uses Hadoop code that calls
@@ -53,29 +53,69 @@ jobs:
       - name: "test"
         run: dotnet test src/Parquet.slnx -c release
 
+  # Runs the high-level benchmarks for this change and for the latest GitHub release on the same runner, then posts
+  # the comparison to the pull request (one comment, updated on every push) and to the run summary.
   benchmark:
-    name: ⚖️ High-Level Benchmarks
-    runs-on: ${{ matrix.os }}
-    strategy:
-      matrix:
-        include:
-          - os: ubuntu-latest
-            name: Linux x64
-          - os: windows-latest
-            name: Windows x64
-          - os: macos-latest
-            name: MacOS ARM64
-      fail-fast: false
+    name: ⚖️ Benchmarks vs latest release
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # tags, to check out the latest release
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 10.0.x
-      - name: Run Benchmarks
-        run: |
-          dotnet run -c release -- highLevel
+          dotnet-version: |
+            8.0.x
+            10.0.x
+
+      - name: Find latest release
+        id: baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "tag=$(gh release view --json tagName --jq .tagName)" >> "$GITHUB_OUTPUT"
+
+      - name: Check out latest release
+        run: git worktree add --detach "$RUNNER_TEMP/baseline" "${{ steps.baseline.outputs.tag }}"
+
+      - name: Benchmark latest release
+        run: dotnet run -c release -- highLevel
+        working-directory: ${{ runner.temp }}/baseline/src/Parquet.PerfRunner
+
+      - name: Benchmark this change
+        run: dotnet run -c release -- highLevel
         working-directory: src/Parquet.PerfRunner
+
+      - name: Compare
+        run: |
+          python3 scripts/benchmark-compare.py \
+            "$RUNNER_TEMP/baseline/src/Parquet.PerfRunner/BenchmarkDotNet.Artifacts/results" \
+            src/Parquet.PerfRunner/BenchmarkDotNet.Artifacts/results \
+            "${{ steps.baseline.outputs.tag }}" > benchmark.md
+          cat benchmark.md >> "$GITHUB_STEP_SUMMARY"
+
+      # the token can't comment on pull requests from forks, those get the run summary only
+      - name: Post to pull request
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const body = fs.readFileSync('benchmark.md', 'utf8');
+            const marker = '<!-- benchmark-results -->';
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+            const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number });
+            const existing = comments.find(c => c.user.type === 'Bot' && c.body.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number, body });
+            }
 
   build:
     runs-on: "ubuntu-latest"

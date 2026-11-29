@@ -108,16 +108,10 @@ public static class ParquetSerializer {
             append, cancellationToken)) {
             if(customMetadata != null) writer.CustomMetadata = customMetadata;
 
-            if(options?.RowGroupSize != null) {
-                int rgs = options.RowGroupSize.Value;
-                if(rgs < 1)
-                    throw new InvalidOperationException($"row group size must be a positive number, but passed {rgs}");
-                foreach(T[] chunk in objectInstances.Chunk(rgs)) {
-                    await SerializeRowGroupAsync<T>(writer, striper, chunk, cancellationToken);
-                    cancellationToken.ThrowIfCancellationRequested();
-                }
-            } else {
-                await SerializeRowGroupAsync<T>(writer, striper, objectInstances, cancellationToken);
+            // Chunk by row group size to help manage memory utilization
+            foreach(T[] chunk in objectInstances.Chunk(GetRowGroupSize(options))) {
+                await SerializeRowGroupAsync<T>(writer, striper, chunk, cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
             }
         }
 
@@ -156,17 +150,22 @@ public static class ParquetSerializer {
 
             if(customMetadata != null) writer.CustomMetadata = customMetadata;
 
-            if(options?.RowGroupSize != null) {
-                int rgs = options.RowGroupSize.Value;
-                if(rgs < 1)
-                    throw new InvalidOperationException($"row group size must be a positive number, but passed {rgs}");
-                foreach(IDictionary<string, object?>[] chunk in data.Chunk(rgs)) {
-                    await SerializeRowGroupAsync(writer, striper, schema, chunk, cancellationToken);
-                }
-            } else {
-                await SerializeRowGroupAsync(writer, striper, schema, data, cancellationToken);
+            // Chunk by row group size to help manage memory utilization
+            foreach(IDictionary<string, object?>[] chunk in data.Chunk(GetRowGroupSize(options))) {
+                await SerializeRowGroupAsync(writer, striper, schema, chunk, cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
             }
         }
+    }
+
+    /// <summary>
+    /// <see cref="ParquetOptions.RowGroupSize"/>, or <see cref="ParquetOptions.DefaultRowGroupSize"/> when not set.
+    /// </summary>
+    private static int GetRowGroupSize(ParquetOptions? options) {
+        int rgs = options?.RowGroupSize ?? ParquetOptions.DefaultRowGroupSize;
+        if(rgs < 1)
+            throw new InvalidOperationException($"row group size must be a positive number, but passed {rgs}");
+        return rgs;
     }
 
     /// <summary>
@@ -199,7 +198,7 @@ public static class ParquetSerializer {
     /// <summary>
     /// Deserialize
     /// </summary>
-    /// <typeparam name="T"></typeparam>
+    /// <typeparam name="T">A class or record with a parameterless constructor. Structs are not supported.</typeparam>
     /// <param name="source"></param>
     /// <param name="options"></param>
     /// <param name="rowGroupIndex">When specified, only reads specified row group.</param>
@@ -216,7 +215,10 @@ public static class ParquetSerializer {
 
         await using ParquetReader reader = await ParquetReader.CreateAsync(source, options, cancellationToken: cancellationToken);
 
-        long? requestedCapacity = reader.Metadata?.RowGroups.Sum(x => x.NumRows);
+        // size the result for the rows that will be read: one row group, or all of them
+        long? requestedCapacity = rowGroupIndex.HasValue
+            ? reader.Metadata?.RowGroups.ElementAtOrDefault(rowGroupIndex.Value)?.NumRows
+            : reader.Metadata?.RowGroups.Sum(x => x.NumRows);
         List<T> result = GetList<T>(requestedCapacity);
 
         for(int rgi = 0; rgi < reader.RowGroupCount; rgi++) {
@@ -234,7 +236,7 @@ public static class ParquetSerializer {
     /// <summary>
     /// Deserialize from local file.
     /// </summary>
-    /// <typeparam name="T"></typeparam>
+    /// <typeparam name="T">A class or record with a parameterless constructor. Structs are not supported.</typeparam>
     /// <param name="filePath">File path</param>
     /// <param name="options">Options</param>
     /// <param name="rowGroupIndex">When specified, only reads specified row group.</param>
@@ -364,7 +366,17 @@ public static class ParquetSerializer {
         await DeserializeRowGroupAsync(rg, reader.Schema, asm, result, options, progress, cancellationToken);
     }
 
-    private static DataField? MakeForReading(ParquetSchema fileSchema, DataField assemblerField, ParquetOptions? options) {
+    /// <param name="fileSchema">Schema of the file being read.</param>
+    /// <param name="classSchema">Schema of the class being deserialized into.</param>
+    /// <param name="assemblerField">Class schema's field to read.</param>
+    /// <param name="options">Reading options.</param>
+    /// <param name="definitionLevelMap">
+    /// Set when the class is more nullable than the file: maps the file's definition levels to the class's, see
+    /// <see cref="DefinitionLevelMap"/>.
+    /// </param>
+    private static DataField? MakeForReading(ParquetSchema fileSchema, ParquetSchema classSchema, DataField assemblerField,
+        ParquetOptions? options, out int[]? definitionLevelMap) {
+        definitionLevelMap = null;
         DataField? fileField;
 
         if(options != null && options.PropertyNameCaseInsensitive) {
@@ -379,11 +391,14 @@ public static class ParquetSerializer {
             return null;
 
         // validate "absolute must" in schema compatibility
-        if(fileField.MaxDefinitionLevel != assemblerField.MaxDefinitionLevel)
-            throw new InvalidDataException($"class definition level ({assemblerField.MaxDefinitionLevel}) does not match file's definition level ({fileField.MaxDefinitionLevel}) in field '{assemblerField.Path}'. This usually means nullability in class definiton is incompatible.");
-
         if(fileField.MaxRepetitionLevel != assemblerField.MaxRepetitionLevel)
             throw new InvalidDataException($"class repetition level ({assemblerField.MaxRepetitionLevel}) does not match file's repetition level ({fileField.MaxRepetitionLevel}) in field '{assemblerField.Path}'. This usually means collection in class definition is incompatible.");
+
+        // a class that is more nullable than the file (e.g. a string property for a required column) can still read it
+        if(fileField.MaxDefinitionLevel != assemblerField.MaxDefinitionLevel) {
+            definitionLevelMap = DefinitionLevelMap.Create(fileSchema, fileField, classSchema, assemblerField)
+                ?? throw new InvalidDataException($"class definition level ({assemblerField.MaxDefinitionLevel}) does not match file's definition level ({fileField.MaxDefinitionLevel}) in field '{assemblerField.Path}'. This usually means nullability in class definiton is incompatible.");
+        }
 
         if(fileField.ClrType != assemblerField.ClrType) {
 
@@ -406,6 +421,10 @@ public static class ParquetSerializer {
         // make final result
         DataField r = (DataField)assemblerField.Clone();
         r.Path = fileField.Path;
+        if(definitionLevelMap != null) {
+            // read the levels as they are in the file, they are mapped to the class's after reading
+            r.SetMaxDefinitionLevel(fileField.MaxDefinitionLevel);
+        }
 
         return r;
     }
@@ -433,7 +452,7 @@ public static class ParquetSerializer {
 
             cancellationToken.ThrowIfCancellationRequested();
 
-            DataField? readerField = MakeForReading(schema, fasm.Field, options);
+            DataField? readerField = MakeForReading(schema, fasm.Schema, fasm.Field, options, out int[]? definitionLevelMap);
 
             // skips column deserialization if it doesn't exist in file's schema
             if(readerField == null)
@@ -451,6 +470,9 @@ public static class ParquetSerializer {
                 throw new InvalidDataException($"failed to read column '{fasm.Field.Path}'", ex);
             }
 
+            if(definitionLevelMap != null)
+                rawColumnDataOfT.MapDefinitionLevels(definitionLevelMap);
+
             try {
                 fasm.Assemble(resultsAlreadyAllocated ? result : result.Skip(prevRowCount), rawColumnDataOfT);
             } catch(Exception ex) {
@@ -466,8 +488,9 @@ public static class ParquetSerializer {
         if(requestedCapacity == null)
             return new List<T>();
 
+        // a list can't hold that many rows anyway, and pre-allocating int.MaxValue slots would fail right away
         if(requestedCapacity >= int.MaxValue)
-            return new List<T>(int.MaxValue);
+            return new List<T>();
 
         return new List<T>((int)requestedCapacity);
     }

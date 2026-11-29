@@ -8,7 +8,6 @@
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
         <WarningsAsErrors />
-        <DocumentationFile>bin\Debug\$(TargetFramework)\Parquet.xml</DocumentationFile>
         <DebugType>full</DebugType>
         <DebugSymbols>true</DebugSymbols>
         <PackageTags>apache parquet dotnet core net c# f# windows linux macos</PackageTags>
@@ -41,10 +40,6 @@
         <EmbedUntrackedSources>true</EmbedUntrackedSources>
         <AllowedOutputExtensionsInPackageBuildOutputFolder>$(AllowedOutputExtensionsInPackageBuildOutputFolder);.pdb</AllowedOutputExtensionsInPackageBuildOutputFolder>
     </PropertyGroup>
-
-    <ItemGroup Condition="'$(Configuration)' == 'Release'">
-        <PackageReference Include="Microsoft.SourceLink.GitHub" PrivateAssets="All" />
-    </ItemGroup>
 
     <ItemGroup>
         <PackageReference Include="CommunityToolkit.HighPerformance" />
@@ -89,11 +84,6 @@
     </ItemGroup>
 
     <ItemGroup>
-        <Compile Update="Encodings\BitPackedEncoder.Precompiled.cs">
-            <DesignTime>True</DesignTime>
-            <AutoGen>True</AutoGen>
-            <DependentUpon>BitPackedEncoder.Precompiled.tt</DependentUpon>
-        </Compile>
         <Compile Update="Encodings\DeltaBinaryPackedEncoder.Variations.cs">
             <DesignTime>True</DesignTime>
             <AutoGen>True</AutoGen>
