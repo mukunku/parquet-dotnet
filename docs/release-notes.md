@@ -2,6 +2,16 @@
 
 ## New
 - `ParquetRowGroupReader.ReadRawColumnDataAsync(field, rowOffset, rowCount)` reads a range of rows of a column and decodes only the pages that hold them, to jump to a part of a large row group, like a page of rows in a viewer, without reading whole columns. It's not meant for reading a whole row group in chunks: each call reads the column's page headers from the start, so read each column once instead. `ReadRawColumnDataBaseAsync` does the same when the type is only known at runtime. ([#570](../issues/570.md))
+- The writer splits each column chunk into data pages of about 1 MB and at most 20,000 rows, like pyarrow and parquet-mr, instead of writing it as one page. Row range reads then only decode the pages that hold the rows. Pages always start at a new row, so a list is never split between pages. `ParquetOptions.DataPageSize` and `ParquetOptions.DataPageRowCountLimit` change the limits. ([#570](../issues/570.md))
+
+## Improvements
+- Writing a column needs less extra memory: values are encoded and compressed one page at a time instead of the whole column chunk at once.
+
+## Bugs fixed
+- Writing a column chunk of more than 2 GB failed with `ArgumentOutOfRangeException` "minimumLength ('-1568659289') must be a non-negative value", because the whole chunk was encoded as one page and its size counted in 32 bits.
+
+## Breaking changes
+- Files have several data pages per column chunk where they had one, and page headers only carry their null count instead of the chunk's statistics, which stay in the column chunk metadata. Files are about the same size. Parquet.Net before 6.0.3 misreads dictionary encoded columns with more than one data page (fixed in 6.0.3), so it misreads these files too. To write one page per column chunk as before, set `DataPageSize` and `DataPageRowCountLimit` to `int.MaxValue`.
 
 # 6.3.0
 

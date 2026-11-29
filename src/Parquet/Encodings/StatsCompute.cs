@@ -1,11 +1,63 @@
 ﻿using System;
 using System.Numerics;
 using Parquet.Data;
+using Parquet.Extensions;
 using Parquet.File.Values.Primitives;
 
 namespace Parquet.Encodings;
 
 static class StatsCompute {
+
+    /// <summary>
+    /// Computes the min/max statistics <see cref="ParquetPlainEncoder"/> and <see cref="DeltaBinaryPackedEncoder"/>
+    /// compute while encoding, without encoding. Used for a column chunk written in several pages, where each encoder
+    /// call only sees one page. Like the encoders, it computes nothing for booleans and byte arrays.
+    /// </summary>
+    public static void ComputeForType<T>(ReadOnlySpan<T> data, DataColumnStatistics stats) where T : struct {
+        System.Type t = typeof(T);
+        if(t == typeof(byte))
+            Compute(data.AsSpan<T, byte>(), stats);
+        else if(t == typeof(sbyte))
+            Compute(data.AsSpan<T, sbyte>(), stats);
+        else if(t == typeof(short))
+            Compute(data.AsSpan<T, short>(), stats);
+        else if(t == typeof(ushort))
+            Compute(data.AsSpan<T, ushort>(), stats);
+        else if(t == typeof(int))
+            Compute(data.AsSpan<T, int>(), stats);
+        else if(t == typeof(uint))
+            Compute(data.AsSpan<T, uint>(), stats);
+        else if(t == typeof(long))
+            Compute(data.AsSpan<T, long>(), stats);
+        else if(t == typeof(ulong))
+            Compute(data.AsSpan<T, ulong>(), stats);
+        else if(t == typeof(BigInteger))
+            Compute(data.AsSpan<T, BigInteger>(), stats);
+        else if(t == typeof(decimal))
+            Compute(data.AsSpan<T, decimal>(), stats);
+        else if(t == typeof(BigDecimal))
+            Compute(data.AsSpan<T, BigDecimal>(), stats);
+        else if(t == typeof(double))
+            Compute(data.AsSpan<T, double>(), stats);
+        else if(t == typeof(float))
+            Compute(data.AsSpan<T, float>(), stats);
+        else if(t == typeof(DateTime))
+            Compute(data.AsSpan<T, DateTime>(), stats);
+        else if(t == typeof(DateOnly))
+            Compute(data.AsSpan<T, DateOnly>(), stats);
+        else if(t == typeof(TimeOnly))
+            Compute(data.AsSpan<T, TimeOnly>(), stats);
+        else if(t == typeof(TimeSpan))
+            Compute(data.AsSpan<T, TimeSpan>(), stats);
+        else if(t == typeof(Interval))
+            Compute(data.AsSpan<T, Interval>(), stats);
+        else if(t == typeof(ReadOnlyMemory<char>))
+            Compute(data.AsSpan<T, ReadOnlyMemory<char>>(), stats);
+        else if(t == typeof(Guid))
+            Compute(data.AsSpan<T, Guid>(), stats);
+        // bool and ReadOnlyMemory<byte>: no min/max, as in ParquetPlainEncoder
+    }
+
     public static void Compute<T>(ReadOnlySpan<T> data, DataColumnStatistics? stats) where T : struct, INumber<T> {
         if(stats == null)
             return;

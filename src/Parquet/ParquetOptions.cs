@@ -74,6 +74,45 @@ public class ParquetOptions {
     public int DictionaryEncodingSampleSize { get; set; } = 0;
 
     /// <summary>
+    /// Default for <see cref="DataPageSize"/>, 1 MB, the same as pyarrow and parquet-mr.
+    /// </summary>
+    public const int DefaultDataPageSize = 1024 * 1024;
+
+    /// <summary>
+    /// Default for <see cref="DataPageRowCountLimit"/>, the same as parquet-mr.
+    /// </summary>
+    public const int DefaultDataPageRowCountLimit = 20_000;
+
+    /// <summary>
+    /// Approximate size in bytes of the data pages a column chunk is split into when writing, before compression.
+    /// Readers that read part of a row group, like <c>ParquetRowGroupReader.ReadRawColumnDataAsync</c> with a row
+    /// range, only decode the pages that hold the rows they need. Pages always start at a row boundary, so a row bigger than
+    /// this, like a long list, is written in one page. Defaults to <see cref="DefaultDataPageSize"/>. Set it and
+    /// <see cref="DataPageRowCountLimit"/> to <see cref="int.MaxValue"/> to write each column chunk as one page, as
+    /// versions before 6.4.0 did.
+    /// </summary>
+    public int DataPageSize {
+        get => _dataPageSize;
+        set => _dataPageSize = value > 0
+            ? value
+            : throw new ArgumentOutOfRangeException(nameof(DataPageSize), value, "data page size must be greater than 0");
+    }
+    private int _dataPageSize = DefaultDataPageSize;
+
+    /// <summary>
+    /// Maximum number of rows in a data page when writing. It keeps pages of small values, like booleans or
+    /// dictionary indexes, from holding millions of rows before reaching <see cref="DataPageSize"/>. Defaults to
+    /// <see cref="DefaultDataPageRowCountLimit"/>.
+    /// </summary>
+    public int DataPageRowCountLimit {
+        get => _dataPageRowCountLimit;
+        set => _dataPageRowCountLimit = value > 0
+            ? value
+            : throw new ArgumentOutOfRangeException(nameof(DataPageRowCountLimit), value, "data page row count limit must be greater than 0");
+    }
+    private int _dataPageRowCountLimit = DefaultDataPageRowCountLimit;
+
+    /// <summary>
     /// This option is passed to the <see cref="Microsoft.IO.RecyclableMemoryStreamManager"/>, which keeps a pool of
     /// streams in memory for reuse. By default when this option is unset, the RecyclableStreamManager will keep an
     /// unbounded amount of memory, which is "indistinguishable from a memory leak" per their documentation. This does
