@@ -22,7 +22,7 @@ Issues from the deleted GitHub repository aloneguid/parquet-dotnet, recovered fr
 | [456](456.md) | [BUG]: Unable to deserialize class with Array | 2024-01-15 | Recovered | 4.22.1 |
 | [474](474.md) | support for object datatype | 2024-02-08 | Recovered | Won't do: a Parquet column needs one fixed type, use the untyped serializer for dynamic data |
 | [484](484.md) | Feature request: add API for 2 step group writting | 2024-02-29 | Recovered | |
-| [488](488.md) | [BUG]: Enum Serialization | 2024-03-16 | Recovered | 6.2.0 (verified) |
+| [488](488.md) | [BUG]: Enum Serialization | 2024-03-16 | Recovered | 4.24.0 (round trip verified in 6.2.0) |
 | [507](507.md) | Feature requst: extend DataColumn API to read column values directly into provided Span/Memory/Array | 2024-05-02 | Partially recovered | 6.0.0 |
 | [513](513.md) | Serialization of interface typed members | 2024-05-30 | Recovered | 4.24.0 |
 | [525](525.md) | [BUG]: Floor does not handle Dictionary<string, DateTime> | 2024-07-01 | Recovered | Closed: Floor is not part of this fork |
@@ -38,12 +38,12 @@ Issues from the deleted GitHub repository aloneguid/parquet-dotnet, recovered fr
 | [563](563.md) | [BUG]: Parquet compression is not working inside a Linux container in Docker Desktop | 2024-10-09 | Recovered | 5.0.1 |
 | [570](570.md) | No streaming support, no predicate support, everything is loaded in memory | 2024-11-12 | Recovered | Partially in 6.4.0: read a row range of a column |
 | [571](571.md) | Reintegrate "Support for Roslyn nullable annotations" | 2024-11-13 | Recovered | |
-| [574](574.md) | [BUG]:  | 2024-11-25 | Recovered | Can't do: incomplete information |
+| [574](574.md) | [BUG]:  | 2024-11-25 | Recovered | 5.5.0 (IronCompress removed, compression is fully managed) |
 | [576](576.md) | [BUG]: Only x out of y bytes are available | 2024-12-02 | Recovered | 5.1.0 |
-| [579](579.md) | [BUG]: only 6585 out of 26392 bytes are available | 2024-12-16 | Recovered | Most likely fixed in 5.1.0 + 6.2.0 |
+| [579](579.md) | [BUG]: only 6585 out of 26392 bytes are available | 2024-12-16 | Recovered | 5.1.0, and 6.2.0 for newer pyarrow (pyarrow 21 to 23 files tested) |
 | [582](582.md) | [BUG]: Handle nested struct serialization | 2024-12-21 | Recovered | 5.4.0 |
 | [583](583.md) | [BUG]: Can't Read Parquet Files Created with parquet-mr 1.14.0+ | 2024-12-24 | Recovered | 5.1.0 |
-| [584](584.md) | [BUG]:  | 2025-01-03 | Recovered | Can't do: incomplete information |
+| [584](584.md) | [BUG]:  | 2025-01-03 | Recovered | Won't do: the crash is in the OLE DB driver (`OleDbDataReader.Read`), not Parquet.Net |
 | [586](586.md) | Untyped serializer and complex types (class or struct) | 2025-01-09 | Recovered | Works in 6.x: declare structs with `StructField` |
 | [588](588.md) | Feature Request: Full Nanosecond precision support | 2025-01-13 | Recovered | |
 | [589](589.md) | DataFrame WriteAsync always creates nullable data types in schema | 2025-01-14 | Recovered | Won't do: DataFrame doesn't track nullability; read it back into nullable properties, e.g. `DateTime?` |
@@ -57,7 +57,7 @@ Issues from the deleted GitHub repository aloneguid/parquet-dotnet, recovered fr
 | [612](612.md) | [BUG]: Serialising a list of lists fails | 2025-04-17 | Recovered | 5.4.0 |
 | [613](613.md) | Required struct and DL miss match | 2025-04-30 | Recovered | 6.3.0 |
 | [614](614.md) | How can I declare that a column is sorted ? | 2025-05-14 | Recovered | 6.3.0 |
-| [618](618.md) | Support an option to have required reference types | 2025-06-05 | Not recovered | Potentially fixed in 6.3.0 |
+| [618](618.md) | Support an option to have required reference types | 2025-06-05 | Not recovered | |
 | [621](621.md) | clarification of "zero dependencies" | 2025-06-16 | Recovered | Won't do: outdated |
 | [623](623.md) | DataPageHeaderV2.IsCompressed is defaulting to false on read even though the spec seems to say it should be true | 2025-06-20 | Recovered | 5.3.0 |
 | [624](624.md) | Ability to specify custom deserialization for a specific type | 2025-06-21 | Recovered | |
@@ -71,9 +71,9 @@ Issues from the deleted GitHub repository aloneguid/parquet-dotnet, recovered fr
 | [640](640.md) | Possibly faulty field skipping for thrift structs during reading | 2025-08-15 | Recovered | 6.2.0 |
 | [642](642.md) | DELTA_BINARY_PACKED on DateTime | 2025-08-31 | Recovered | |
 | [643](643.md) | Inconsistent results when encoding Boolean values | 2025-09-05 | Partially recovered | 5.4.0 |
-| [648](648.md) | [BUG]: Anything other than a `class` cannot be desrialsed | 2025-09-18 | Recovered | 6.3.0 (records work, structs are rejected at compile time and documented) |
-| [666](666.md) | [BUG]: Unhandled exception: System.InvalidOperationException: Not all columns were written. | 2025-10-29 | Partially recovered | 5.4.0 |
-| [721](721.md) | [BUG]: ParquetSerializer.DeserializeAllAsync on file with no rows throws InvalidOperationException | 2026-03-25 | Not recovered | 6.0.0 |
+| [648](648.md) | [BUG]: Anything other than a `class` cannot be desrialsed | 2025-09-18 | Recovered | 5.5.0 (records work, structs are rejected at compile time by the `class, new()` constraint) |
+| [666](666.md) | [BUG]: Unhandled exception: System.InvalidOperationException: Not all columns were written. | 2025-10-29 | Partially recovered | 5.4.0 (verified: 300,000 rows of the reported struct write all columns) |
+| [721](721.md) | [BUG]: ParquetSerializer.DeserializeAllAsync on file with no rows throws InvalidOperationException | 2026-03-25 | Not recovered | 6.0.0 (`DeserializeAllAsync` removed; `DeserializeAsync` on a file with no rows verified) |
 | [723](723.md) | ThriftCompactProtocolReader.SkipField crashes on corrupted footer from interrupted append | 2026-03-26 | Not recovered | 6.2.0 (likely) |
 | [758](758.md) | [BUG]: Guid/UUID min/max statistics appear to use .NET Guid byte order | 2026-05-21 | Partially recovered | 6.2.0 |
 | [764](764.md) | [BUG]: DeserializeAsync(rowGroupIndex:) allocates a result list sized to the whole file, causing OOM on large files | 2026-06-05 | Not recovered | 6.3.0 |
@@ -82,7 +82,7 @@ Issues from the deleted GitHub repository aloneguid/parquet-dotnet, recovered fr
 | [767](767.md) | DATE logical type incorrectly mapped to DateTime instead of DateOnly | 2026-07-12 | Not recovered | Won't do: use `ParquetOptions.UseDateOnlyTypeForDates` |
 | [769](769.md) | [BUG]: Wrong stats for Timestamp micros | 2026-07-15 | Not recovered | 6.2.0 |
 | [771](771.md) | [BUG]: TreatByteArrayAsString being ignored in specific case. | 2026-07-19 | Not recovered | Can't do: incomplete information |
-| [772](772.md) | [Feature request] Allow definitionLevels / nullablity to be user provided | 2026-07-20 | Not recovered | 6.0.0 (`WriteAllPartsAsync` and `ReadRawAsync` take definition levels) |
+| [772](772.md) | [Feature request] Allow definitionLevels / nullablity to be user provided | 2026-07-20 | Not recovered | 6.1.0 (`WriteAllPartsAsync` takes definition levels) |
 | [773](773.md) | Code examples in README.md do not compile | 2026-07-21 | Not recovered | n/a: docs moved out in 6.1.0 |
 | [775](775.md) | [BUG]: There is no public API to read string values from a list column directly and no example | 2026-07-29 | Not recovered | Can't do: incomplete information |
 | [778](778.md) | [BUG]: element type System.DateTime is not supported in DELTA_BINARY_PACKED | 2026-08-05 | Not recovered | 6.2.0 |
