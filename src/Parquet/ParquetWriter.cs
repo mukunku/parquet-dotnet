@@ -163,6 +163,9 @@ public sealed class ParquetWriter : ParquetActor, IAsyncDisposable {
         if(_footer == null)
             return;
 
+        // the page index goes between the last row group and the footer, as parquet-mr and Arrow write it
+        await _footer.WriteOffsetIndexesAsync(Stream).ConfigureAwait(false);
+
         long size = await _footer.WriteAsync(Stream).ConfigureAwait(false);
         await Stream.WriteInt32Async((int)size);
         await WriteMagicAsync();

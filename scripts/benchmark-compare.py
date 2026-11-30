@@ -53,7 +53,11 @@ def main():
         print(f"{MARKER}\n### ⚖️ Benchmarks\n\nNo results found (baseline: {len(baseline)} rows, this change: {len(current)} rows).")
         return
 
-    stats = {"Method", "Benchmark", "Job", "Mean", "Error", "StdDev", "Median", "Allocated"}
+    # measurements, not parameters: they differ from run to run, so they can't be used to match rows. Gen0/Gen1/Gen2
+    # come from the memory diagnoser, the rest from other diagnosers and statistics columns.
+    stats = {"Method", "Benchmark", "Job", "Mean", "Error", "StdDev", "StdErr", "Median", "Min", "Max", "Q1", "Q3",
+             "Op/s", "Ratio", "RatioSD", "Rank", "Allocated", "Alloc Ratio", "Gen0", "Gen1", "Gen2",
+             "Completed Work Items", "Lock Contentions", "Code Size", "Exceptions"}
     columns = [c for c in current[0].keys() if c not in stats]
     params = [c for c in columns if len({r.get(c) for r in baseline + current}) > 1]
 

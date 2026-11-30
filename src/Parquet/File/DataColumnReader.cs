@@ -1,5 +1,6 @@
-﻿using System;
+using System;
 using System.Buffers;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -87,6 +88,252 @@ class DataColumnReader {
                     throw new NotSupportedException($"can't read page type {ph.Type}");
             }
         }
+    }
+
+    /// <summary>
+    /// A page to decode: where its data starts, after the header, and the header.
+    /// </summary>
+    private readonly record struct PageRef(long DataOffset, PageHeader Header);
+
+    /// <summary>
+    /// The pages that hold a range of rows, the chunk's dictionary page, and the number of rows before the first page.
+    /// </summary>
+    private sealed record PagesInRange(PageRef? Dictionary, List<PageRef> Pages, long RowsBeforeFirstPage);
+
+    /// <summary>
+    /// Reads rows [<paramref name="rowOffset"/>, <paramref name="rowOffset"/> + <paramref name="rowCount"/>) of the
+    /// column chunk, decoding only the pages that hold them. The pages are found through the chunk's offset index when
+    /// it has one, and otherwise by walking the page headers, see <see cref="FindPagesByHeadersAsync"/>.
+    /// </summary>
+    public async ValueTask<RawColumnData<T>> ReadRowsAsync<T>(long rowOffset, long rowCount, CancellationToken cancellationToken)
+        where T : struct {
+        long end = rowOffset + rowCount;
+        long totalValuesInChunk = _thriftColumnChunk.MetaData!.NumValues;
+        bool repeated = _dataField.MaxRepetitionLevel > 0;
+
+        // 1. find the pages holding the rows, without decoding values
+        PagesInRange found = await FindPagesByOffsetIndexAsync(rowOffset, end, cancellationToken)
+            ?? await FindPagesByHeadersAsync(rowOffset, end);
+        PageRef? dictionaryPage = found.Dictionary;
+        List<PageRef> pages = found.Pages;
+        long rowsBeforeFirstPage = found.RowsBeforeFirstPage;
+
+        // 2. decode those pages
+        int entryCount = pages.Sum(p => GetValueCount(p.Header));
+        MemoryOwner<T> values = MemoryOwner<T>.Allocate(entryCount);
+        MemoryOwner<int>? dls = _dataField.MaxDefinitionLevel > 0 ? MemoryOwner<int>.Allocate(entryCount) : null;
+        MemoryOwner<int>? rls = repeated ? MemoryOwner<int>.Allocate(entryCount) : null;
+        try {
+            using(var rc = new ReadingColumn<T>(_dataField, values.Memory, dls?.Memory, rls?.Memory)) {
+                if(dictionaryPage != null && pages.Count > 0) {
+                    _inputStream.Seek(dictionaryPage.Value.DataOffset, SeekOrigin.Begin);
+                    await ReadDictionaryPageAsync(dictionaryPage.Value.Header, rc, cancellationToken);
+                }
+                foreach((long offset, PageHeader ph) in pages) {
+                    _inputStream.Seek(offset, SeekOrigin.Begin);
+                    if(ph.Type == PageType.DATA_PAGE)
+                        await ReadDataPageV1Async(ph, rc, cancellationToken);
+                    else
+                        await ReadDataPageV2Async(ph, rc, totalValuesInChunk, cancellationToken);
+                }
+            }
+
+            // 3. cut the entries before and after the rows: a row starts at every repetition level of 0
+            long row = rowsBeforeFirstPage - 1;
+            int start = entryCount, stop = entryCount;
+            for(int i = 0; i < entryCount; i++) {
+                if(rls == null || rls.Span[i] == 0)
+                    row++;
+                if(row >= end) {
+                    stop = i;
+                    break;
+                }
+                if(row >= rowOffset && start == entryCount)
+                    start = i;
+            }
+            start = Math.Min(start, stop);
+
+            // values only exist for defined entries
+            int valueStart = start, valueCount = stop - start;
+            if(dls != null) {
+                valueStart = CountDefined(dls.Span.Slice(0, start));
+                valueCount = CountDefined(dls.Span.Slice(start, stop - start));
+            }
+
+            return new RawColumnData<T>(values.Slice(valueStart, valueCount),
+                dls?.Slice(start, stop - start), rls?.Slice(start, stop - start), _dataField.MaxDefinitionLevel);
+        } catch {
+            values.Dispose();
+            dls?.Dispose();
+            rls?.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Finds the pages holding rows [<paramref name="rowOffset"/>, <paramref name="end"/>) by walking the page headers
+    /// from the start of the chunk. Pages are skipped by the value count in their header, except V1 pages of repeated
+    /// columns, whose rows are counted from their repetition levels.
+    /// </summary>
+    private async ValueTask<PagesInRange> FindPagesByHeadersAsync(long rowOffset, long end) {
+        long totalValuesInChunk = _thriftColumnChunk.MetaData!.NumValues;
+        bool repeated = _dataField.MaxRepetitionLevel > 0;
+
+        PageRef? dictionaryPage = null;
+        var pages = new List<PageRef>();
+        long rowsBeforeFirstPage = 0;
+        long rowsStarted = 0;   // rows that started in the pages so far
+        long valuesSeen = 0;
+        long pageOffset = GetFileOffset();
+        // a V1 page of a repeated column can start in the middle of the previous page's last row, so when the rows
+        // run up to the end of a page, the next page may still hold the rest of the last one
+        while(valuesSeen < totalValuesInChunk && (rowsStarted < end || (repeated && rowsStarted == end))) {
+            _inputStream.Seek(pageOffset, SeekOrigin.Begin);
+            PageHeader ph = PageHeader.Read(new ThriftCompactProtocolReader(_inputStream));
+            long dataOffset = _inputStream.Position;
+            pageOffset = dataOffset + ph.CompressedPageSize;
+
+            if(ph.Type == PageType.DICTIONARY_PAGE) {
+                dictionaryPage = new PageRef(dataOffset, ph);
+                continue;
+            }
+
+            (int pageValues, int rows, bool continuesRow) = await CountRowsAsync(ph);
+            long firstRow = continuesRow ? rowsStarted - 1 : rowsStarted;
+            long lastRow = rowsStarted + rows - 1;
+            if(firstRow < end && lastRow >= rowOffset) {
+                if(pages.Count == 0)
+                    rowsBeforeFirstPage = rowsStarted;
+                pages.Add(new PageRef(dataOffset, ph));
+            }
+            rowsStarted += rows;
+            valuesSeen += pageValues;
+        }
+
+        return new PagesInRange(dictionaryPage, pages, rowsBeforeFirstPage);
+    }
+
+    /// <summary>
+    /// Finds the pages holding rows [<paramref name="rowOffset"/>, <paramref name="end"/>) through the chunk's offset
+    /// index, which has the location and first row of every data page, so only the headers of those pages are read.
+    /// Returns null when the chunk has no usable offset index, to fall back to the page headers.
+    /// </summary>
+    private async ValueTask<PagesInRange?> FindPagesByOffsetIndexAsync(long rowOffset, long end,
+        CancellationToken cancellationToken) {
+        OffsetIndex? index = await ReadOffsetIndexAsync(cancellationToken);
+        if(index == null)
+            return null;
+        List<PageLocation> locations = index.PageLocations;
+
+        PageRef? dictionaryPage = null;
+        long chunkStart = GetFileOffset();
+        if(chunkStart < locations[0].Offset) {
+            // the only page before the first data page can be the dictionary
+            _inputStream.Seek(chunkStart, SeekOrigin.Begin);
+            PageHeader ph = PageHeader.Read(new ThriftCompactProtocolReader(_inputStream));
+            if(ph.Type == PageType.DICTIONARY_PAGE)
+                dictionaryPage = new PageRef(_inputStream.Position, ph);
+        }
+
+        var pages = new List<PageRef>();
+        long rowsBeforeFirstPage = 0;
+        for(int i = 0; i < locations.Count; i++) {
+            long firstRow = locations[i].FirstRowIndex;
+            long nextFirstRow = i + 1 < locations.Count ? locations[i + 1].FirstRowIndex : long.MaxValue;
+            if(firstRow >= end)
+                break;
+            if(nextFirstRow <= rowOffset)
+                continue;
+
+            _inputStream.Seek(locations[i].Offset, SeekOrigin.Begin);
+            PageHeader ph = PageHeader.Read(new ThriftCompactProtocolReader(_inputStream));
+            if(ph.Type != PageType.DATA_PAGE && ph.Type != PageType.DATA_PAGE_V2)
+                return null;    // the index doesn't point at data pages, so don't trust it
+            if(pages.Count == 0)
+                rowsBeforeFirstPage = firstRow;
+            pages.Add(new PageRef(_inputStream.Position, ph));
+        }
+
+        return new PagesInRange(dictionaryPage, pages, rowsBeforeFirstPage);
+    }
+
+    /// <summary>
+    /// Reads the chunk's offset index, or returns null when it has none or it is unusable: empty, unreadable, outside
+    /// the chunk, or not in increasing order of offset and first row, starting at row 0.
+    /// </summary>
+    private async ValueTask<OffsetIndex?> ReadOffsetIndexAsync(CancellationToken cancellationToken) {
+        if(_thriftColumnChunk.OffsetIndexOffset is not long indexOffset
+            || _thriftColumnChunk.OffsetIndexLength is not int indexLength
+            || indexOffset < 0 || indexLength <= 0 || indexOffset + indexLength > _inputStream.Length)
+            return null;
+
+        byte[] bytes = new byte[indexLength];
+        _inputStream.Seek(indexOffset, SeekOrigin.Begin);
+        await _inputStream.ReadExactlyAsync(bytes, cancellationToken);
+        OffsetIndex index;
+        try {
+            using var ms = new MemoryStream(bytes, writable: false);
+            index = OffsetIndex.Read(new ThriftCompactProtocolReader(ms));
+        } catch(Exception ex) when(ex is not OperationCanceledException) {
+            // the index is optional, and the page headers can still be walked
+            return null;
+        }
+
+        List<PageLocation> locations = index.PageLocations;
+        if(locations.Count == 0 || locations[0].FirstRowIndex != 0)
+            return null;
+        long chunkStart = GetFileOffset();
+        long chunkEnd = chunkStart + _thriftColumnChunk.MetaData!.TotalCompressedSize;
+        for(int i = 0; i < locations.Count; i++) {
+            PageLocation location = locations[i];
+            if(location.Offset < chunkStart || location.CompressedPageSize <= 0
+                || location.Offset + location.CompressedPageSize > chunkEnd)
+                return null;
+            if(i > 0 && (location.Offset <= locations[i - 1].Offset
+                || location.FirstRowIndex <= locations[i - 1].FirstRowIndex))
+                return null;
+        }
+        return index;
+    }
+
+    private static int GetValueCount(PageHeader ph) =>
+        ph.DataPageHeader?.NumValues ?? ph.DataPageHeaderV2?.NumValues
+        ?? throw new ParquetException("data page is missing its header, file is corrupt");
+
+    private int CountDefined(Span<int> definitionLevels) {
+        int count = 0;
+        foreach(int dl in definitionLevels) {
+            if(dl == _dataField.MaxDefinitionLevel)
+                count++;
+        }
+        return count;
+    }
+
+    /// <summary>
+    /// Counts the values and rows in a data page, and whether it starts in the middle of a row. Only V1 pages of repeated
+    /// columns are read for this, to count the rows in their repetition levels, which are compressed with the values.
+    /// </summary>
+    private async ValueTask<(int Values, int Rows, bool ContinuesRow)> CountRowsAsync(PageHeader ph) {
+        if(ph.Type != PageType.DATA_PAGE && ph.Type != PageType.DATA_PAGE_V2)
+            throw new NotSupportedException($"can't read page type {ph.Type}");
+
+        int values = GetValueCount(ph);
+        if(_dataField.MaxRepetitionLevel == 0)
+            return (values, values, false);
+
+        // V2 pages start at a row boundary and know their row count
+        if(ph.DataPageHeaderV2 != null)
+            return (values, ph.DataPageHeaderV2.NumRows, false);
+
+        using IMemoryOwner<byte> bytes = await ReadPageDataAsync(ph);
+        using var levels = MemoryOwner<int>.Allocate(values);
+        int read = ReadLevels(bytes.Memory.Span, _dataField.MaxRepetitionLevel, levels.Span, values, null, out _);
+        int rows = 0;
+        foreach(int rl in levels.Span.Slice(0, read)) {
+            if(rl == 0)
+                rows++;
+        }
+        return (values, rows, read > 0 && levels.Span[0] != 0);
     }
 
     private async ValueTask<IMemoryOwner<byte>> ReadPageDataAsync(PageHeader ph) {

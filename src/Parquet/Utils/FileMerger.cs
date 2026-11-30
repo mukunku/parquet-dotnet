@@ -240,14 +240,16 @@ public class FileMerger : IAsyncDisposable {
                 }
             }
 
+            // values only hold the defined entries, so count entries (values and nulls) for the checks
             int valueCount = rawColumns.Sum(c => c.ValuesMemory.Length);
-            if(readers.Sum(r => r.RowGroupCount) > 0 && valueCount == 0) {
+            int entryCount = rawColumns.Sum(c => c.EntryCount);
+            if(readers.Sum(r => r.RowGroupCount) > 0 && entryCount == 0) {
                 throw new InvalidOperationException($"No values were read for field '{dataField.Path}' while source row groups are present.");
             }
 
-            if(valueCount > rowGroupSize) {
+            if(entryCount > rowGroupSize) {
                 throw new InvalidOperationException(
-                    $"Field '{dataField.Path}' contains {valueCount} values which exceeds configured rowGroupSize {rowGroupSize}. Increase rowGroupSize to continue.");
+                    $"Field '{dataField.Path}' contains {entryCount} values which exceeds configured rowGroupSize {rowGroupSize}. Increase rowGroupSize to continue.");
             }
 
             using MemoryOwner<T> mergedValues = MemoryOwner<T>.Allocate(valueCount);

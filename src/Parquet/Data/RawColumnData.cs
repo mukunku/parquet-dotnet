@@ -106,9 +106,17 @@ public class RawColumnData<T> : RawColumnData where T : struct {
     /// An optional memory owner containing the repetition levels for the column data. May be null if repetition levels
     /// are not required.
     /// </param>
-    internal RawColumnData(IMemoryOwner<T> values, IMemoryOwner<int>? definitionLevels, IMemoryOwner<int>? repetitionLevels) : base(definitionLevels, repetitionLevels) {
+    /// <param name="maxDefinitionLevel">
+    /// The column's maximum definition level: only entries at this level have a value. Below it, an entry is null, or
+    /// an empty or null list or struct above the value.
+    /// </param>
+    internal RawColumnData(IMemoryOwner<T> values, IMemoryOwner<int>? definitionLevels, IMemoryOwner<int>? repetitionLevels,
+        int maxDefinitionLevel = 1) : base(definitionLevels, repetitionLevels) {
         _values = values;
+        _maxDefinitionLevel = maxDefinitionLevel;
     }
+
+    private readonly int _maxDefinitionLevel;
 
     /// <summary>
     /// Returns raw column values. If This column is nullable, you can also use <see cref="NullableValues"/> to account
@@ -118,14 +126,15 @@ public class RawColumnData<T> : RawColumnData where T : struct {
     public Span<T> Values => _values.Memory.Span;
 
     /// <summary>
-    /// Gets nullable values for this column. Only valid if this column allows for nullable values, othersiwe an
-    /// exception will be thrown.
+    /// Gets nullable values for this column: one per entry, null where the entry has no value. For a list or struct
+    /// column that includes empty lists and null lists or structs above the value. Only valid if this column allows for
+    /// nullable values, otherwise an exception will be thrown.
     /// </summary>
     public IEnumerable<T?> NullableValues {
         get {
             int iv = 0;
             for(int id = 0; id < DefinitionLevels.Length; id++) {
-                if(DefinitionLevels[id] == 0) {
+                if(DefinitionLevels[id] < _maxDefinitionLevel) {
                     yield return null;
                 } else {
                     yield return Values[iv++];

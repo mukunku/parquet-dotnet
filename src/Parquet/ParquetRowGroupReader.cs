@@ -128,12 +128,23 @@ public class ParquetRowGroupReader : IDisposable {
 
         // allocate required buffers
         long numValues = GetColumnMetaData(field).NumValues;
-        IMemoryOwner<T> values = MemoryOwner<T>.Allocate((int)numValues);
+        MemoryOwner<T> values = MemoryOwner<T>.Allocate((int)numValues);
         IMemoryOwner<int>? definitionLevels = field.MaxDefinitionLevel > 0 ? MemoryOwner<int>.Allocate((int)numValues) : null;
         IMemoryOwner<int>? repetitionLevels = field.MaxRepetitionLevel > 0 ? MemoryOwner<int>.Allocate((int)numValues) : null;
 
         try {
             await ReadRawAsync(field, values.Memory, definitionLevels?.Memory, repetitionLevels?.Memory, cancellationToken);
+
+            // only the defined entries have a value, packed at the front. The rest of the pooled buffer isn't cleared, so
+            // it holds leftovers from earlier use: cut it off, as the row range read does.
+            if(definitionLevels != null) {
+                int defined = 0;
+                foreach(int dl in definitionLevels.Memory.Span) {
+                    if(dl == field.MaxDefinitionLevel)
+                        defined++;
+                }
+                values = values.Slice(0, defined);
+            }
         } catch {
             values.Dispose();
             definitionLevels?.Dispose();
@@ -141,7 +152,62 @@ public class ParquetRowGroupReader : IDisposable {
             throw;
         }
 
-        return new RawColumnData<T>(values, definitionLevels, repetitionLevels);
+        return new RawColumnData<T>(values, definitionLevels, repetitionLevels, field.MaxDefinitionLevel);
+    }
+
+    /// <summary>
+    /// Reads <paramref name="rowCount"/> rows of a column, starting at row <paramref name="rowOffset"/> of this row group,
+    /// and decodes only the pages that hold them. Use it to jump to a part of a large row group without reading whole
+    /// columns. Returns fewer rows if the row group ends first. Like the rest of the raw API, values only hold the
+    /// non-null entries, and a row of a repeated column has one level entry per element. You have to dispose the result.
+    /// </summary>
+    /// <remarks>
+    /// Meant for reading a small part of a large row group, like a page of rows in a viewer. Each call finds the
+    /// column's pages again, so to read a whole row group, read each column once with
+    /// <c>ReadRawColumnDataAsync(field)</c> instead of in ranges. How much is skipped depends on the file:
+    /// <list type="bullet">
+    /// <item>With an offset index, as written by Parquet.Net since 6.4.0, parquet-mr and Spark, the pages holding
+    /// the rows are found from the index, and only those pages are read.</item>
+    /// <item>Without one, pages before the range are skipped using their headers, except data page V1 pages of
+    /// repeated columns, which are decompressed to count their rows.</item>
+    /// <item>A file with one page per column chunk, as written by DuckDB and Parquet.Net before 6.4.0, is still
+    /// decoded in full.</item>
+    /// </list>
+    /// </remarks>
+    public async ValueTask<RawColumnData<T>> ReadRawColumnDataAsync<T>(DataField field, long rowOffset, int rowCount,
+        CancellationToken cancellationToken = default)
+        where T : struct {
+
+        if(!field.IsCompatibleWith(typeof(T)))
+            throw new ArgumentException($"Field \"{field.Path}\" ({field.ClrType}) is not compatible with type {typeof(T)}");
+        if(rowOffset < 0 || rowOffset > RowCount)
+            throw new ArgumentOutOfRangeException(nameof(rowOffset), $"row offset {rowOffset} is outside the row group's {RowCount} rows");
+        if(rowCount < 0)
+            throw new ArgumentOutOfRangeException(nameof(rowCount), "row count can't be negative");
+
+        ColumnChunk columnChunk = GetMetadata(field)
+            ?? throw new ParquetException($"'{field.Path}' does not exist in this file");
+        _ = GetColumnMetaData(field);   // throws when the chunk has no metadata
+
+        var columnReader = new DataColumnReader(field, _stream,
+            columnChunk, ReadColumnStatistics(columnChunk), _footer, _options);
+        return await columnReader.ReadRowsAsync<T>(rowOffset, Math.Min(rowCount, RowCount - rowOffset), cancellationToken);
+    }
+
+    /// <summary>
+    /// Same as <see cref="ReadRawColumnDataAsync{T}(DataField, long, int, CancellationToken)"/>, for when the type is
+    /// only known at runtime. The result is a <see cref="RawColumnData{T}"/> of the field's CLR type.
+    /// </summary>
+    public async ValueTask<RawColumnData> ReadRawColumnDataBaseAsync(DataField field, long rowOffset, int rowCount,
+        CancellationToken cancellationToken = default) {
+        MethodInfo method = typeof(ParquetRowGroupReader)
+            .GetMethods(BindingFlags.Instance | BindingFlags.Public)
+            .Single(m => m.Name == nameof(ReadRawColumnDataAsync) && m.GetParameters().Length == 4)
+            .MakeGenericMethod(field.ClrType);
+
+        object? valueTask = method.Invoke(this, [field, rowOffset, rowCount, cancellationToken]);
+        object? result = await (dynamic)valueTask!;
+        return (RawColumnData)result!;
     }
 
     /// <summary>
