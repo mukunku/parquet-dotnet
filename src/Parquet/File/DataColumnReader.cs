@@ -161,7 +161,7 @@ class DataColumnReader {
             }
 
             return new RawColumnData<T>(values.Slice(valueStart, valueCount),
-                dls?.Slice(start, stop - start), rls?.Slice(start, stop - start));
+                dls?.Slice(start, stop - start), rls?.Slice(start, stop - start), _dataField.MaxDefinitionLevel);
         } catch {
             values.Dispose();
             dls?.Dispose();

@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using Parquet.Data;
 using Parquet.Schema;
@@ -179,6 +180,97 @@ public class FIleMergerTest {
                 () => merger.MergeRowGroupsAsync(mergedDestination, rowGroupSize: 5));
 
             Assert.Contains("rowGroupSize", exception.Message);
+        } finally {
+            if(Directory.Exists(tempDirectoryPath)) {
+                Directory.Delete(tempDirectoryPath, recursive: true);
+            }
+        }
+    }
+
+    // nullable columns with nulls in every source file, and a column that is null in every row
+    private static readonly int?[][] NullableSources = {
+        new int?[] { 1, null, 3, null },
+        new int?[] { null, 6, 7, null, 9 },
+        new int?[] { 10, null, null, 13 }
+    };
+
+    private static async Task<List<FileInfo>> WriteNullableSourcesAsync(string directory, DataField<int?> value, DataField<int?> empty) {
+        var schema = new ParquetSchema(value, empty);
+        var files = new List<FileInfo>();
+        for(int i = 0; i < NullableSources.Length; i++) {
+            string filePath = Path.Combine(directory, $"source-nullable-{i}.parquet");
+            await using(FileStream stream = System.IO.File.Create(filePath)) {
+                await using ParquetWriter writer = await ParquetWriter.CreateAsync(schema, stream);
+                using ParquetRowGroupWriter rowGroup = writer.CreateRowGroup();
+                await rowGroup.WriteAsync<int>(value, NullableSources[i]);
+                await rowGroup.WriteAsync<int>(empty, new int?[NullableSources[i].Length]);
+                rowGroup.CompleteValidate();
+            }
+            files.Add(new FileInfo(filePath));
+        }
+        return files;
+    }
+
+    private static async Task<(List<int?> Values, List<int?> Empty)> ReadNullableAsync(string filePath) {
+        var values = new List<int?>();
+        var empty = new List<int?>();
+        await using FileStream stream = System.IO.File.OpenRead(filePath);
+        await using ParquetReader reader = await ParquetReader.CreateAsync(stream);
+        for(int i = 0; i < reader.RowGroupCount; i++) {
+            using ParquetRowGroupReader rowGroupReader = reader.OpenRowGroupReader(i);
+            using RawColumnData<int> v = await rowGroupReader.ReadRawColumnDataAsync<int>(reader.Schema.DataFields[0]);
+            using RawColumnData<int> e = await rowGroupReader.ReadRawColumnDataAsync<int>(reader.Schema.DataFields[1]);
+            values.AddRange(v.NullableValues);
+            empty.AddRange(e.NullableValues);
+        }
+        return (values, empty);
+    }
+
+    /// <summary>
+    /// The full read used to return a values buffer with room for every entry, its tail holding leftovers from the
+    /// buffer pool, and the merger copied that tail along: rows after a source with nulls got wrong values.
+    /// </summary>
+    [Fact]
+    public async Task MergeRowGroups_keeps_nullable_values_in_place() {
+        string tempDirectoryPath = Path.Combine(Path.GetTempPath(), "parquet-dotnet-file-merger-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDirectoryPath);
+        try {
+            DataField<int?> value = new("value"), empty = new("empty");
+            List<FileInfo> inputFiles = await WriteNullableSourcesAsync(tempDirectoryPath, value, empty);
+
+            string mergedFilePath = Path.Combine(tempDirectoryPath, "merged-nullable-rg.parquet");
+            await using(FileStream mergedDestination = System.IO.File.Create(mergedFilePath)) {
+                await using var merger = new FileMerger(inputFiles);
+                await merger.MergeRowGroupsAsync(mergedDestination);
+            }
+
+            (List<int?> values, List<int?> allNull) = await ReadNullableAsync(mergedFilePath);
+            Assert.Equal(NullableSources.SelectMany(s => s), values);
+            Assert.Equal(new int?[values.Count], allNull);
+        } finally {
+            if(Directory.Exists(tempDirectoryPath)) {
+                Directory.Delete(tempDirectoryPath, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task MergeFiles_keeps_nullable_values_in_place() {
+        string tempDirectoryPath = Path.Combine(Path.GetTempPath(), "parquet-dotnet-file-merger-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDirectoryPath);
+        try {
+            DataField<int?> value = new("value"), empty = new("empty");
+            List<FileInfo> inputFiles = await WriteNullableSourcesAsync(tempDirectoryPath, value, empty);
+
+            string mergedFilePath = Path.Combine(tempDirectoryPath, "merged-nullable-files.parquet");
+            await using(FileStream mergedDestination = System.IO.File.Create(mergedFilePath)) {
+                await using var merger = new FileMerger(inputFiles);
+                await merger.MergeFilesAsync(mergedDestination);
+            }
+
+            (List<int?> values, List<int?> allNull) = await ReadNullableAsync(mergedFilePath);
+            Assert.Equal(NullableSources.SelectMany(s => s), values);
+            Assert.Equal(new int?[values.Count], allNull);
         } finally {
             if(Directory.Exists(tempDirectoryPath)) {
                 Directory.Delete(tempDirectoryPath, recursive: true);

@@ -128,12 +128,23 @@ public class ParquetRowGroupReader : IDisposable {
 
         // allocate required buffers
         long numValues = GetColumnMetaData(field).NumValues;
-        IMemoryOwner<T> values = MemoryOwner<T>.Allocate((int)numValues);
+        MemoryOwner<T> values = MemoryOwner<T>.Allocate((int)numValues);
         IMemoryOwner<int>? definitionLevels = field.MaxDefinitionLevel > 0 ? MemoryOwner<int>.Allocate((int)numValues) : null;
         IMemoryOwner<int>? repetitionLevels = field.MaxRepetitionLevel > 0 ? MemoryOwner<int>.Allocate((int)numValues) : null;
 
         try {
             await ReadRawAsync(field, values.Memory, definitionLevels?.Memory, repetitionLevels?.Memory, cancellationToken);
+
+            // only the defined entries have a value, packed at the front. The rest of the pooled buffer isn't cleared, so
+            // it holds leftovers from earlier use: cut it off, as the row range read does.
+            if(definitionLevels != null) {
+                int defined = 0;
+                foreach(int dl in definitionLevels.Memory.Span) {
+                    if(dl == field.MaxDefinitionLevel)
+                        defined++;
+                }
+                values = values.Slice(0, defined);
+            }
         } catch {
             values.Dispose();
             definitionLevels?.Dispose();
@@ -141,7 +152,7 @@ public class ParquetRowGroupReader : IDisposable {
             throw;
         }
 
-        return new RawColumnData<T>(values, definitionLevels, repetitionLevels);
+        return new RawColumnData<T>(values, definitionLevels, repetitionLevels, field.MaxDefinitionLevel);
     }
 
     /// <summary>

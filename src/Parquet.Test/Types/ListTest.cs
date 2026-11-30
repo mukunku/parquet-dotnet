@@ -80,7 +80,8 @@ public class ListTest : TestBase {
             Assert.Equal([1, 2, 3, 4], idCol.Values);
 
             using RawColumnData<ReadOnlyMemory<char>> list = await groupReader.ReadRawColumnDataAsync<ReadOnlyMemory<char>>(fs[1]);
-            Assert.Equal(8, list.Values.Length);
+            // only the 6 elements have a value, the two empty lists don't
+            Assert.Equal(6, list.Values.Length);
             //Assert.Equal([1, 2, 3, 1, 2, 3], list.Values);
             Assert.Equal([3, 3, 3, 1, 3, 3, 3, 1], list.DefinitionLevels);
             Assert.Equal([0, 1, 1, 0, 0, 1, 1, 0], list.RepetitionLevels);

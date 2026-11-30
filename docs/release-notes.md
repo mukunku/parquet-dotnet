@@ -11,9 +11,12 @@
 ## Bugs fixed
 - Writing a column chunk of more than 2 GB failed with `ArgumentOutOfRangeException` "minimumLength ('-1568659289') must be a non-negative value", because the whole chunk was encoded as one page and its size counted in 32 bits.
 - Dictionary encoded column chunks didn't set `dictionary_page_offset`, and their `data_page_offset` pointed at the dictionary page instead of the first data page. pyarrow reported `has_dictionary_page` as false for them.
+- `ReadRawColumnDataBaseAsync(field)` returned `Values` with room for every entry of a nullable column, nulls included: after the defined values came leftovers from the buffer pool, such as values of a column read earlier, so code that looped over `Values` got extra, wrong values. `Values` now holds only the defined values, as with the new row range read. `FileMerger` used these values: `MergeRowGroupsAsync` put values in the wrong rows after a source with nulls, and `MergeFilesAsync` wrote the leftovers into the merged file's data pages and statistics, so the rows read back correctly but the column's min/max could be wrong.
+- `RawColumnData.NullableValues` of list and struct columns only treated definition level 0 as null, so an empty list, a null element or a null struct above the value took the next entry's value, and every value after it was off by one. It now returns null for every entry below the column's maximum definition level.
 
 ## Breaking changes
 - Files have several data pages per column chunk where they had one, and page headers only carry their null count instead of the chunk's statistics, which stay in the column chunk metadata. Files are about the same size. Parquet.Net before 6.0.3 misreads dictionary encoded columns with more than one data page (fixed in 6.0.3), so it misreads these files too. To write one page per column chunk as before, set `DataPageSize` and `DataPageRowCountLimit` to `int.MaxValue`.
+- For a nullable column, `ReadRawColumnDataBaseAsync(field)` returns fewer `Values` than before: only the defined ones (see bugs fixed). Use the definition levels, or `NullableValues`, for the number of entries. `ReadRawAsync` into your own buffers is unchanged.
 
 # 6.3.0
 
