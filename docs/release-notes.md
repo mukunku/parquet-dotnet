@@ -15,7 +15,7 @@
 - `RawColumnData.NullableValues` of list and struct columns only treated definition level 0 as null, so an empty list, a null element or a null struct above the value took the next entry's value, and every value after it was off by one. It now returns null for every entry below the column's maximum definition level.
 
 ## Breaking changes
-- Files have several data pages per column chunk where they had one, and page headers only carry their null count instead of the chunk's statistics, which stay in the column chunk metadata. Files are about the same size. Parquet.Net before 6.0.3 misreads dictionary encoded columns with more than one data page (fixed in 6.0.3), so it misreads these files too. To write one page per column chunk as before, set `DataPageSize` and `DataPageRowCountLimit` to `int.MaxValue`.
+- Files have several data pages per column chunk where they had one, and page headers only carry their null count instead of the chunk's statistics, which stay in the column chunk metadata. Files are about the same size. Parquet.Net 6.0.0 to 6.0.2 misread dictionary encoded columns with more than one data page (fixed in 6.0.3), so they misread these files too. To write one page per column chunk as before, set `DataPageSize` and `DataPageRowCountLimit` to `int.MaxValue`.
 - For a nullable column, `ReadRawColumnDataBaseAsync(field)` returns fewer `Values` than before: only the defined ones (see bugs fixed). Use the definition levels, or `NullableValues`, for the number of entries. `ReadRawAsync` into your own buffers is unchanged.
 
 # 6.3.0
