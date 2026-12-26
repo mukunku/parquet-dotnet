@@ -195,22 +195,6 @@ public class ParquetRowGroupReader : IDisposable {
     }
 
     /// <summary>
-    /// Same as <see cref="ReadRawColumnDataAsync{T}(DataField, long, int, CancellationToken)"/>, for when the type is
-    /// only known at runtime. The result is a <see cref="RawColumnData{T}"/> of the field's CLR type.
-    /// </summary>
-    public async ValueTask<RawColumnData> ReadRawColumnDataBaseAsync(DataField field, long rowOffset, int rowCount,
-        CancellationToken cancellationToken = default) {
-        MethodInfo method = typeof(ParquetRowGroupReader)
-            .GetMethods(BindingFlags.Instance | BindingFlags.Public)
-            .Single(m => m.Name == nameof(ReadRawColumnDataAsync) && m.GetParameters().Length == 4)
-            .MakeGenericMethod(field.ClrType);
-
-        object? valueTask = method.Invoke(this, [field, rowOffset, rowCount, cancellationToken]);
-        object? result = await (dynamic)valueTask!;
-        return (RawColumnData)result!;
-    }
-
-    /// <summary>
     /// Read strongly typed data column and return as base class of <see cref="RawColumnData{T}"/>. This is useful when
     /// the caller doesn't know the type at compile time. Note that this method will be slightly less efficient than
     /// calling generic version directly, so if the caller does know the type, it's better to call generic version."/>

@@ -1,7 +1,7 @@
-# 6.4.0-preview.1
+# 6.4.0
 
 ## New
-- `ParquetRowGroupReader.ReadRawColumnDataAsync(field, rowOffset, rowCount)` reads a range of rows of a column and decodes only the pages that hold them, to jump to a part of a large row group, like a page of rows in a viewer, without reading whole columns. It's not meant for reading a whole row group in chunks: each call finds the column's pages again, so read each column once instead. `ReadRawColumnDataBaseAsync` does the same when the type is only known at runtime. ([#570](../issues/570.md))
+- `ParquetRowGroupReader.ReadRawColumnDataAsync(field, rowOffset, rowCount)` reads a range of rows of a column and decodes only the pages that hold them, to jump to a part of a large row group, like a page of rows in a viewer, without reading whole columns. It's not meant for reading a whole row group in chunks: each call finds the column's pages again, so read each column once instead. ([#570](../issues/570.md))
 - The writer splits each column chunk into data pages of about 1 MB and at most 20,000 rows, like pyarrow and parquet-mr, instead of writing it as one page. Row range reads then only decode the pages that hold the rows, here and in other readers that use the offset index. `ParquetOptions.DataPageSize` and `ParquetOptions.DataPageRowCountLimit` change the limits. ([#570](../issues/570.md))
 - The writer writes an offset index for every column chunk, the part of the page index that has where each data page starts and its first row, like parquet-mr and Spark. `ReadRawColumnDataAsync(field, rowOffset, rowCount)` uses it, from these files and from other writers' files, to go straight to the pages holding the rows instead of reading the page headers from the start, and V1 pages of list columns are no longer decompressed to count their rows. Readers that select rows by position can use it too. Skipping pages with a filter also needs the page min/max of a column index, which isn't written yet. ([#570](../issues/570.md))
 
@@ -15,7 +15,7 @@
 - `RawColumnData.NullableValues` of list and struct columns only treated definition level 0 as null, so an empty list, a null element or a null struct above the value took the next entry's value, and every value after it was off by one. It now returns null for every entry below the column's maximum definition level.
 
 ## Breaking changes
-- Files have several data pages per column chunk where they had one, and page headers only carry their null count instead of the chunk's statistics, which stay in the column chunk metadata. Files are about the same size. Parquet.Net before 6.0.3 misreads dictionary encoded columns with more than one data page (fixed in 6.0.3), so it misreads these files too. To write one page per column chunk as before, set `DataPageSize` and `DataPageRowCountLimit` to `int.MaxValue`.
+- Files have several data pages per column chunk where they had one, and page headers only carry their null count instead of the chunk's statistics, which stay in the column chunk metadata. Files are about the same size. Parquet.Net 6.0.0 to 6.0.2 misread dictionary encoded columns with more than one data page (fixed in 6.0.3), so they misread these files too. To write one page per column chunk as before, set `DataPageSize` and `DataPageRowCountLimit` to `int.MaxValue`.
 - For a nullable column, `ReadRawColumnDataBaseAsync(field)` returns fewer `Values` than before: only the defined ones (see bugs fixed). Use the definition levels, or `NullableValues`, for the number of entries. `ReadRawAsync` into your own buffers is unchanged.
 
 # 6.3.0
