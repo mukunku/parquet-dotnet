@@ -123,7 +123,7 @@ public class OffsetIndexTest : TestBase {
 
             // rows 5,500 to 5,599 are in the sixth data page
             tracking.Reads.Clear();
-            using RawColumnData data = await rgr.ReadRawColumnDataBaseAsync(reader.Schema.DataFields[c], 5_500, 100);
+            using RawColumnData data = await rgr.ReadRowRangeAsync(reader.Schema.DataFields[c], 5_500, 100);
 
             long chunkStart = chunk.FileOffset;
             long chunkEnd = chunkStart + chunk.MetaData!.TotalCompressedSize;

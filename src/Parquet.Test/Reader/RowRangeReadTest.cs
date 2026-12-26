@@ -56,7 +56,7 @@ public class RowRangeReadTest : TestBase {
             ranges.Add((offset, 61));
 
         foreach((long offset, int count) in ranges) {
-            using RawColumnData range = await rgr.ReadRawColumnDataBaseAsync(field, offset, count);
+            using RawColumnData range = await rgr.ReadRowRangeAsync(field, offset, count);
             AssertEqual(all.Rows(offset, count, field), Column.From(range, field, trimValues: false), $"rows {offset}+{count}");
         }
     }
@@ -95,7 +95,7 @@ public class RowRangeReadTest : TestBase {
                         var ranges = new List<(long, int)> { (0, 1), (rows / 3, 50), (rows / 2, 1000), (Math.Max(0, rows - 1), 1) };
                         foreach((long offset, int count) in ranges) {
                             try {
-                                using RawColumnData range = await rgr.ReadRawColumnDataBaseAsync(field, offset, count);
+                                using RawColumnData range = await rgr.ReadRowRangeAsync(field, offset, count);
                                 Column expected = all.Rows(offset, count, field);
                                 Column actual = Column.From(range, field, trimValues: false);
                                 if(!expected.Values.SequenceEqual(actual.Values) || !expected.Dls.SequenceEqual(actual.Dls) || !expected.Rls.SequenceEqual(actual.Rls))
@@ -133,7 +133,7 @@ public class RowRangeReadTest : TestBase {
         long fullRead = stream.BytesRead;
 
         stream.BytesRead = 0;
-        using(await rgr.ReadRawColumnDataBaseAsync(field, rgr.RowCount - 10, 10)) { }
+        using(await rgr.ReadRowRangeAsync(field, rgr.RowCount - 10, 10)) { }
 
         // the page headers are still read, but those are tiny next to the pages
         Assert.True(stream.BytesRead < fullRead / 4, $"{stream.BytesRead} bytes read, {fullRead} for the whole column");
@@ -177,7 +177,7 @@ public class RowRangeReadTest : TestBase {
 
         for(int offset = 0; offset <= rows; offset++) {
             foreach(int count in new[] { 0, 1, 2, 7, rows }) {
-                using RawColumnData range = await rgr.ReadRawColumnDataBaseAsync(field, offset, count);
+                using RawColumnData range = await rgr.ReadRowRangeAsync(field, offset, count);
                 AssertEqual(all.Rows(offset, count, field), Column.From(range, field, trimValues: false), $"rows {offset}+{count}");
             }
         }
